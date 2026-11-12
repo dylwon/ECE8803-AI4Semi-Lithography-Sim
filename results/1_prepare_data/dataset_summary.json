@@ -1,0 +1,158 @@
+{
+  "meta": {
+    "created": "2026-11-07 12:13:22",
+    "generator": "litho.layouts",
+    "simulator": "litho.sim.Simulator (Abbe)",
+    "wavelength_nm": 193.0,
+    "na": 1.35,
+    "n_immersion": 1.44,
+    "sigma": [
+      0.0,
+      0.7
+    ],
+    "source_points": 149,
+    "mask_grid": [
+      128,
+      8.0
+    ],
+    "aerial_grid": [
+      32,
+      32.0
+    ],
+    "resist_blur_nm": 10.0,
+    "threshold": 0.2465991973876953,
+    "anchor": [
+      48.0,
+      128.0
+    ],
+    "focus_levels_nm": [
+      0.0,
+      15.0,
+      30.0,
+      45.0,
+      60.0,
+      75.0,
+      90.0
+    ],
+    "pw_focus_nm": [
+      0.0,
+      30.0,
+      60.0
+    ],
+    "pw_doses": [
+      0.95,
+      1.0,
+      1.05
+    ],
+    "defects": [
+      "bridge",
+      "break",
+      "missing",
+      "extra"
+    ],
+    "families": [
+      "F1 gratings",
+      "F2 line-ends",
+      "F3 contacts",
+      "F4 bends",
+      "F5 random"
+    ],
+    "seed": 8803,
+    "seconds": {
+      "generate": 218.48830199241638,
+      "simulate": 65.2834165096283,
+      "label": 51.923590660095215
+    },
+    "python": "3.11.9",
+    "torch": "2.14.1+cpu",
+    "numpy": "2.1.2"
+  },
+  "n_clips": 10000,
+  "n_aerial_images": 70000,
+  "hotspot_rate": 0.2953,
+  "families": {
+    "F1 gratings": {
+      "clips": 2000,
+      "hotspot_rate": 0.266,
+      "nominal_only_rate": 0.217,
+      "pattern_density": 0.11648651123046876,
+      "defect_rates": {
+        "bridge": 0.13,
+        "break": 0.105,
+        "missing": 0.146,
+        "extra": 0.0015
+      }
+    },
+    "F2 line-ends": {
+      "clips": 2000,
+      "hotspot_rate": 0.3915,
+      "nominal_only_rate": 0.2515,
+      "pattern_density": 0.16968423461914062,
+      "defect_rates": {
+        "bridge": 0.12,
+        "break": 0.1455,
+        "missing": 0.2805,
+        "extra": 0.0
+      }
+    },
+    "F3 contacts": {
+      "clips": 2000,
+      "hotspot_rate": 0.2825,
+      "nominal_only_rate": 0.141,
+      "pattern_density": 0.0622017822265625,
+      "defect_rates": {
+        "bridge": 0.042,
+        "break": 0.0,
+        "missing": 0.2405,
+        "extra": 0.0
+      }
+    },
+    "F4 bends": {
+      "clips": 2000,
+      "hotspot_rate": 0.2035,
+      "nominal_only_rate": 0.036,
+      "pattern_density": 0.0769041748046875,
+      "defect_rates": {
+        "bridge": 0.026,
+        "break": 0.106,
+        "missing": 0.173,
+        "extra": 0.0
+      }
+    },
+    "F5 random": {
+      "clips": 2000,
+      "hotspot_rate": 0.333,
+      "nominal_only_rate": 0.1215,
+      "pattern_density": 0.17540185546875,
+      "defect_rates": {
+        "bridge": 0.1535,
+        "break": 0.0,
+        "missing": 0.205,
+        "extra": 0.0
+      }
+    }
+  },
+  "splits": {
+    "S1": {
+      "n_train": 7000,
+      "n_val": 1500,
+      "n_test": 1500,
+      "index_overlap": 0,
+      "mask_hash_overlap": 0
+    },
+    "S2": {
+      "n_train": 4200,
+      "n_val": 900,
+      "n_test": 600,
+      "index_overlap": 0,
+      "mask_hash_overlap": 0
+    },
+    "S2c": {
+      "n_train": 4200,
+      "n_val": 1500,
+      "n_test": 600,
+      "index_overlap": 0,
+      "mask_hash_overlap": 0
+    }
+  }
+}

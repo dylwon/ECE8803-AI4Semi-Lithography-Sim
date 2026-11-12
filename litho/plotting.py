@@ -72,10 +72,10 @@ def frame(ax, title=None):
         ax.set_title(title, fontsize=9, color=INK, loc="left")
 
 
-def savefig(fig, name):
-    """PNG for the README and notebook (results/figures)."""
-    C.ensure_dirs()
-    fig.savefig(C.FIG_DIR / f"{name}.png", dpi=200, bbox_inches="tight")
+def savefig(fig, path):
+    """Save as a 200-dpi PNG (shown in the README and notebook) and close the figure."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=200, bbox_inches="tight")
     plt.close(fig)
 
 

@@ -6,10 +6,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
-RESULTS_DIR = ROOT / "results"
-FIG_DIR = RESULTS_DIR / "figures"
-METRICS_DIR = RESULTS_DIR / "metrics"
-CKPT_DIR = RESULTS_DIR / "checkpoints"
+RESULTS_DIR = ROOT / "results"            # one folder per stage script, named after it
+PREPARE_DIR = RESULTS_DIR / "1_prepare_data"
+TRAIN_DIR = RESULTS_DIR / "2_train"
+CKPT_DIR = TRAIN_DIR / "checkpoints"
+EVAL_DIR = RESULTS_DIR / "3_evaluate"
+REPORT_DIR = RESULTS_DIR / "4_report"
 DATASET_PATH = DATA_DIR / "dataset.npz"
 
 # --- Optics: ArF water-immersion scanner, conventional partially coherent source -------------
@@ -43,5 +45,5 @@ SEED = 8803
 
 
 def ensure_dirs():
-    for d in (DATA_DIR, FIG_DIR, METRICS_DIR, CKPT_DIR):
+    for d in (DATA_DIR, PREPARE_DIR, CKPT_DIR, EVAL_DIR, REPORT_DIR):
         d.mkdir(parents=True, exist_ok=True)

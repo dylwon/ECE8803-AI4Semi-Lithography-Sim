@@ -7,8 +7,8 @@
   3. dataset summary with split-leakage checks, and the layout-feature cache used by the hotspot baselines
 
 Usage:  python scripts/1_prepare_data.py [--skip-validation] [--force] [--per-family 2000]
-Output: results/metrics/simulator_validation.json, figures fig_pipeline / fig_bossung / fig_validation,
-        data/dataset.npz + data/features.npy (git-ignored), results/metrics/dataset_summary.json
+Output: results/1_prepare_data/ (simulator_validation.json, dataset_summary.json, fig_pipeline / fig_bossung /
+        fig_validation.png), data/dataset.npz + data/features.npy (git-ignored)
 """
 import argparse
 import json
@@ -25,6 +25,8 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 
 from litho import config as C, data_gen as data, evaluation as evaluate, plotting as viz, simulator as sim  # noqa: E402
+
+OUT = C.PREPARE_DIR
 
 
 def validate_simulator():
@@ -120,7 +122,7 @@ def validate_simulator():
         a.set_xlabel("x (nm)")
     axs[0].set_ylabel("y (nm)")
     fig.tight_layout()
-    viz.savefig(fig, "fig_pipeline")
+    viz.savefig(fig, OUT / "fig_pipeline.png")
 
     # Figure 2 - Bossung curves and resolution limit ---------------------------------------------------------
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(9.6, 3.2))
@@ -137,7 +139,7 @@ def validate_simulator():
     a2.set_xlabel("Pitch, 1:1 lines (nm)"); a2.set_ylabel("Aerial-image contrast")
     a2.set_title("Resolution limit", loc="left", fontsize=9); viz.clean_axes(a2)
     fig.tight_layout()
-    viz.savefig(fig, "fig_bossung")
+    viz.savefig(fig, OUT / "fig_bossung.png")
 
     # Validation figure - source convergence and SOCS truncation ---------------------------------------------
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(9.6, 3.0))
@@ -152,9 +154,9 @@ def validate_simulator():
     a2.set_xlabel("SOCS kernels K"); a2.set_title("Hopkins/SOCS truncation (focus 30 nm)", loc="left", fontsize=9)
     a2.legend(fontsize=7); viz.clean_axes(a2)
     fig.tight_layout()
-    viz.savefig(fig, "fig_validation")
+    viz.savefig(fig, OUT / "fig_validation.png")
 
-    (C.METRICS_DIR / "simulator_validation.json").write_text(json.dumps(out, indent=2))
+    (OUT / "simulator_validation.json").write_text(json.dumps(out, indent=2))
     print(json.dumps({k_: v for k_, v in out.items() if k_ not in ("resolution", "source_convergence")}, indent=1)[:3000])
 
 
@@ -193,7 +195,7 @@ if __name__ == "__main__":
         print(f"[2/3] {C.DATASET_PATH.name} exists - skipped (use --force to rebuild)", flush=True)
     ds = data.Dataset()
     summary = summarize(ds, data.splits(ds))
-    (C.METRICS_DIR / "dataset_summary.json").write_text(json.dumps(summary, indent=2))
+    (OUT / "dataset_summary.json").write_text(json.dumps(summary, indent=2))
     print("[3/3] layout features", flush=True)
     data.cached_features(ds)
     print(json.dumps({k: v["hotspot_rate"] for k, v in summary["families"].items()}, indent=2))
