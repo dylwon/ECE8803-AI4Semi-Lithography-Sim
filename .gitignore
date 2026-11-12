@@ -1,0 +1,15 @@
+# Environments
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Generated data
+data/
+
+# Run logs
+results/logs/
+
+# Gradio
+.gradio/
+flagged/
