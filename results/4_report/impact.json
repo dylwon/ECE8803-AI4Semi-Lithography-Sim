@@ -1,0 +1,84 @@
+{
+  "assumptions": {
+    "layer_area_mm2": 100.0,
+    "clip_area_um2": 1.048576,
+    "clips_per_layer": 95367431.640625,
+    "focus_conditions_per_clip": 3,
+    "note": "dose corners are analytic (no extra imaging); timings are single-desktop CPU"
+  },
+  "pw_verification_cpu_hours_per_layer": {
+    "Abbe NumPy reference": 2957.262992877667,
+    "Abbe batched": 50.68837975401597,
+    "SOCS K=24": 9.953913588560752,
+    "U-Net surrogate": 68.75839705294419,
+    "FNO surrogate": 59.007046122915625,
+    "Full PW sweep, batched sim. + topology check": 114.76129293426447,
+    "Hotspot CNN screen (1 pass)": 12.09326502343116
+  },
+  "hotspot_S1": {
+    "nominal-only simulation": {
+      "escapes_per_10k_clips": 1433.3333333333335,
+      "false_alarms_per_10k_clips": 0.0,
+      "flagged_fraction": 0.152
+    },
+    "DRC rule": {
+      "escapes_per_10k_clips": 346.6666666666667,
+      "false_alarms_per_10k_clips": 1113.3333333333335,
+      "flagged_fraction": 0.372
+    },
+    "logistic": {
+      "escapes_per_10k_clips": 306.6666666666667,
+      "false_alarms_per_10k_clips": 3780.0,
+      "flagged_fraction": 0.6426666666666666
+    },
+    "CNN @ 95% val recall": {
+      "escapes_per_10k_clips": 266.6666666666667,
+      "false_alarms_per_10k_clips": 400.00000000000006,
+      "flagged_fraction": 0.30866666666666664
+    },
+    "surrogate + rule": {
+      "escapes_per_10k_clips": 106.66666666666666,
+      "false_alarms_per_10k_clips": 266.6666666666667,
+      "flagged_fraction": 0.31133333333333335
+    }
+  },
+  "hotspot_S2": {
+    "nominal-only simulation": {
+      "escapes_per_10k_clips": 1683.3333333333335,
+      "false_alarms_per_10k_clips": 0.0,
+      "flagged_fraction": 0.135
+    },
+    "DRC rule": {
+      "escapes_per_10k_clips": 250.0,
+      "false_alarms_per_10k_clips": 1016.6666666666667,
+      "flagged_fraction": 0.38
+    },
+    "logistic": {
+      "escapes_per_10k_clips": 433.3333333333333,
+      "false_alarms_per_10k_clips": 3750.0,
+      "flagged_fraction": 0.635
+    },
+    "CNN @ 95% val recall": {
+      "escapes_per_10k_clips": 1600.0000000000002,
+      "false_alarms_per_10k_clips": 900.0000000000001,
+      "flagged_fraction": 0.23333333333333334
+    },
+    "surrogate + rule": {
+      "escapes_per_10k_clips": 166.66666666666669,
+      "false_alarms_per_10k_clips": 150.00000000000003,
+      "flagged_fraction": 0.3016666666666667
+    }
+  },
+  "screen_then_verify": {
+    "flagged_fraction": 0.30866666666666664,
+    "cpu_hours": 47.516250775807464,
+    "full_sweep_cpu_hours": 114.76129293426447,
+    "escapes_per_10k": 266.6666666666667
+  },
+  "opc_cpu_hours_per_layer": {
+    "rule": 29.689191352291445,
+    "ilt_pw": 3212.1357031024268,
+    "learned": 67.49840192949503,
+    "learned_refine": 508.05081425803814
+  }
+}
