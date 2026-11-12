@@ -1,0 +1,217 @@
+{
+  "rule_params": {
+    "bias_nm": 0.0,
+    "line_end_extension_nm": 8.0
+  },
+  "none": {
+    "epe_mean": 11.097030713558198,
+    "epe_p95": 20.69806652069092,
+    "epe_viol": 62.18,
+    "pv_band_nm2": 22012.8,
+    "fragments": 5.81,
+    "perimeter_um": 4.500959999999999,
+    "pw_defect_rate": 0.33,
+    "nominal_defect_rate": 0.19,
+    "by_family": {
+      "F1 gratings": {
+        "epe_mean": 8.904664611816406,
+        "pw_defect_rate": 0.15
+      },
+      "F2 line-ends": {
+        "epe_mean": 12.988175797462464,
+        "pw_defect_rate": 0.4
+      },
+      "F3 contacts": {
+        "epe_mean": 14.675735890865326,
+        "pw_defect_rate": 0.45
+      },
+      "F4 bends": {
+        "epe_mean": 13.2252512216568,
+        "pw_defect_rate": 0.35
+      },
+      "F5 random": {
+        "epe_mean": 5.691326045989991,
+        "pw_defect_rate": 0.3
+      }
+    },
+    "seconds_per_clip": 0.0
+  },
+  "rule": {
+    "epe_mean": 8.844998075962067,
+    "epe_p95": 17.787031540870668,
+    "epe_viol": 57.19,
+    "pv_band_nm2": 23027.84,
+    "fragments": 5.81,
+    "perimeter_um": 4.69552,
+    "pw_defect_rate": 0.27,
+    "nominal_defect_rate": 0.12,
+    "by_family": {
+      "F1 gratings": {
+        "epe_mean": 8.26470193862915,
+        "pw_defect_rate": 0.15
+      },
+      "F2 line-ends": {
+        "epe_mean": 12.273355984687806,
+        "pw_defect_rate": 0.4
+      },
+      "F3 contacts": {
+        "epe_mean": 6.1098304152488705,
+        "pw_defect_rate": 0.2
+      },
+      "F4 bends": {
+        "epe_mean": 11.94171962738037,
+        "pw_defect_rate": 0.25
+      },
+      "F5 random": {
+        "epe_mean": 5.635382413864136,
+        "pw_defect_rate": 0.35
+      }
+    },
+    "seconds_per_clip": 0.0011207294464111329
+  },
+  "ilt_nominal": {
+    "epe_mean": 2.8978706115484236,
+    "epe_p95": 6.181487095355988,
+    "epe_viol": 0.54,
+    "pv_band_nm2": 31831.04,
+    "fragments": 6.49,
+    "perimeter_um": 5.7936000000000005,
+    "pw_defect_rate": 0.1,
+    "nominal_defect_rate": 0.01,
+    "by_family": {
+      "F1 gratings": {
+        "epe_mean": 3.48553207218647,
+        "pw_defect_rate": 0.05
+      },
+      "F2 line-ends": {
+        "epe_mean": 2.9998903393745424,
+        "pw_defect_rate": 0.15
+      },
+      "F3 contacts": {
+        "epe_mean": 2.8942680180072786,
+        "pw_defect_rate": 0.0
+      },
+      "F4 bends": {
+        "epe_mean": 2.6747527003288267,
+        "pw_defect_rate": 0.3
+      },
+      "F5 random": {
+        "epe_mean": 2.434909927845001,
+        "pw_defect_rate": 0.0
+      }
+    },
+    "seconds_per_clip": 0.05587296485900879
+  },
+  "ilt_pw": {
+    "epe_mean": 3.2959524047374726,
+    "epe_p95": 7.02788024187088,
+    "epe_viol": 6.86,
+    "pv_band_nm2": 33315.2,
+    "fragments": 11.3,
+    "perimeter_um": 7.574079999999999,
+    "pw_defect_rate": 0.1,
+    "nominal_defect_rate": 0.04,
+    "by_family": {
+      "F1 gratings": {
+        "epe_mean": 3.553076523542404,
+        "pw_defect_rate": 0.1
+      },
+      "F2 line-ends": {
+        "epe_mean": 4.638165628910064,
+        "pw_defect_rate": 0.15
+      },
+      "F3 contacts": {
+        "epe_mean": 2.992171323299408,
+        "pw_defect_rate": 0.05
+      },
+      "F4 bends": {
+        "epe_mean": 3.479642999172211,
+        "pw_defect_rate": 0.2
+      },
+      "F5 random": {
+        "epe_mean": 1.816705548763275,
+        "pw_defect_rate": 0.0
+      }
+    },
+    "seconds_per_clip": 0.1212540626525879
+  },
+  "learned": {
+    "epe_mean": 4.272866976261139,
+    "epe_p95": 9.440190737247468,
+    "epe_viol": 16.91,
+    "pv_band_nm2": 32754.56,
+    "fragments": 11.86,
+    "perimeter_um": 7.48784,
+    "pw_defect_rate": 0.17,
+    "nominal_defect_rate": 0.11,
+    "by_family": {
+      "F1 gratings": {
+        "epe_mean": 4.0224526762962345,
+        "pw_defect_rate": 0.1
+      },
+      "F2 line-ends": {
+        "epe_mean": 7.039919370412827,
+        "pw_defect_rate": 0.3
+      },
+      "F3 contacts": {
+        "epe_mean": 3.5103322148323057,
+        "pw_defect_rate": 0.05
+      },
+      "F4 bends": {
+        "epe_mean": 4.458009946346283,
+        "pw_defect_rate": 0.4
+      },
+      "F5 random": {
+        "epe_mean": 2.333620673418045,
+        "pw_defect_rate": 0.0
+      }
+    },
+    "seconds_per_clip": 0.0025479793548583984
+  },
+  "learned_refine": {
+    "epe_mean": 3.0937855613231657,
+    "epe_p95": 6.459518744945526,
+    "epe_viol": 2.59,
+    "pv_band_nm2": 33448.96,
+    "fragments": 11.16,
+    "perimeter_um": 7.674719999999999,
+    "pw_defect_rate": 0.16,
+    "nominal_defect_rate": 0.03,
+    "by_family": {
+      "F1 gratings": {
+        "epe_mean": 3.097514885663986,
+        "pw_defect_rate": 0.1
+      },
+      "F2 line-ends": {
+        "epe_mean": 3.374391806125641,
+        "pw_defect_rate": 0.3
+      },
+      "F3 contacts": {
+        "epe_mean": 3.733138620853424,
+        "pw_defect_rate": 0.05
+      },
+      "F4 bends": {
+        "epe_mean": 3.2530881345272062,
+        "pw_defect_rate": 0.35
+      },
+      "F5 random": {
+        "epe_mean": 2.0107943594455717,
+        "pw_defect_rate": 0.0
+      }
+    },
+    "seconds_per_clip": 0.01917827606201172
+  },
+  "opcnet_training": {
+    "best_val_bce": 0.029125845059752464,
+    "seconds": 606.9502396583557,
+    "label_seconds": 1516.1141023635864,
+    "n_train": 500.0,
+    "n_val": 40.0
+  },
+  "n_test": 100,
+  "iters": 150,
+  "refine_iters": 20,
+  "speedup_learned_vs_ilt_pw": 47.58832226069056,
+  "speedup_refine_vs_ilt_pw": 6.322469353372571,
+  "timing_note": "re-timed on 25 clips, 8 threads, idle machine"
+}

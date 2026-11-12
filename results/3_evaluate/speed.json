@@ -1,0 +1,43 @@
+{
+  "numpy_reference_uncached": 87.81559999988531,
+  "numpy_reference_cached_pupils": 37.210980000236304,
+  "torch_abbe_batched": 0.6378074218673646,
+  "socs8_batched": 0.056975390634761425,
+  "socs24_batched": 0.12524921874046413,
+  "gauss_S1": 0.0018343749985660907,
+  "cnn_S1": 0.1929257812491869,
+  "unet_film_S1": 0.8651808593782562,
+  "fno_film_S1": 0.7424804687445885,
+  "unet_resist_S1": 0.8978257812515267,
+  "fno_resist_S1": 0.7303886718830199,
+  "post_resist_latent_256": 0.2679460937429212,
+  "threads": 8,
+  "batch": 256,
+  "note": "ms per clip per focus condition; dose is analytic (no extra imaging); median of repeats",
+  "speedup_vs_numpy_reference": {
+    "numpy_reference_uncached": 0.4237399733109482,
+    "numpy_reference_cached_pupils": 1.0,
+    "torch_abbe_batched": 58.34203040674952,
+    "socs8_batched": 653.1061847171154,
+    "socs24_batched": 297.0955058597471,
+    "gauss_S1": 20285.37241802995,
+    "cnn_S1": 192.87717670130274,
+    "unet_film_S1": 43.009481308887466,
+    "fno_film_S1": 50.11711629688241,
+    "unet_resist_S1": 41.44565769582375,
+    "fno_resist_S1": 50.94681973133897
+  },
+  "speedup_vs_torch_abbe": {
+    "numpy_reference_uncached": 0.007263030963384611,
+    "numpy_reference_cached_pupils": 0.01714030164922596,
+    "torch_abbe_batched": 1.0,
+    "socs8_batched": 11.19443701502645,
+    "socs24_batched": 5.092306589065444,
+    "gauss_S1": 347.69740231192156,
+    "cnn_S1": 3.3059729899113868,
+    "unet_film_S1": 0.737195483411077,
+    "fno_film_S1": 0.8590224911179029,
+    "unet_resist_S1": 0.7103910749569824,
+    "fno_resist_S1": 0.8732438582638872
+  }
+}
