@@ -45,6 +45,23 @@ the decision level - process-window hotspot screening that generalizes to unseen
 one-shot mask correction ~50x faster than inverse lithography - while their failures concentrate on
 topologically marginal patterns, which a deployed flow should send back to the simulator.
 
+<p align="center"><img src="results/4_report/fig_accuracy.png" width="95%"></p>
+
+> RQ1/RQ2 - contour error against the simulator on held-out clips (a) and across the focus range (b); the
+> black curves are models trained only up to 45 nm defocus (S3).
+
+<p align="center"><img src="results/4_report/fig_hotspots.png" width="95%"></p>
+
+> RQ3 - precision-recall of the hotspot detectors on held-out clips (a) and on never-seen layout families (b).
+
+<p align="center"><img src="results/4_report/fig_opc.png" width="95%"></p>
+
+> RQ4 - one line-end clip corrected by each method (target dotted, print at nominal in blue and at dose 0.95 /
+> focus 60 nm in orange), and the sign-off metrics over 100 held-out targets.
+
+The remaining figures (dataset, examples, ablations, unseen families, speed, failure cases) are in
+`results/4_report/` and are discussed in the notebook.
+
 ## 3. Repository map
 
 ```
@@ -65,7 +82,8 @@ scripts/                    one runnable script per stage (run them in order)
   4_report.py               figures, engineering impact, README summary
 jupyter/                    the CRISP-DM walkthrough notebook (loads cached results, runs in minutes):
   Lithography-Simulator.ipynb
-demo/demo.py                Gradio demo
+demo/demo.py                Gradio demo (its `run()` function is also called by the notebook)
+tests/                      pytest suite: simulator physics, labels, splits, models, mask correction, demo
 results/                    saved outputs, one folder per stage script (named after the script that writes it)
   1_prepare_data/           simulator checks, dataset summary, 3 figures
   2_train/                  trained models (checkpoints/*.pt), training logs, hotspot baselines
@@ -91,6 +109,7 @@ to be re-run to use the project:
 |---|---|
 | Read the results / follow the walkthrough | nothing: open `jupyter/Lithography-Simulator.ipynb`, select the `.venv` kernel, Run All (it rebuilds `data/dataset.npz` automatically if it is missing, ~6 min) |
 | Try the demo | `python demo/demo.py` (add `--share` for a public link) |
+| Check the installation | `python -m pytest` (about a minute; needs no dataset) |
 | Rebuild only the dataset | `python scripts/1_prepare_data.py` |
 | Reproduce everything from scratch | the four stage scripts below, once each, in order |
 

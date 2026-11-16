@@ -11,6 +11,7 @@ import hashlib
 import json
 import platform
 import time
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -501,6 +502,9 @@ class Dataset:
     """In-memory dataset. masks (n, 128, 128) uint8; aerial (n, n_focus, 32, 32) float32."""
 
     def __init__(self, path=C.DATASET_PATH):
+        if not Path(path).exists():     # data/ is git-ignored, so a fresh clone has no dataset yet
+            raise FileNotFoundError(f"{path} not found - build it first with: python scripts/1_prepare_data.py "
+                                    "(deterministic, ~7 min; add --skip-validation to skip the simulator checks)")
         d = np.load(path, allow_pickle=False)
         self.masks = np.unpackbits(d["masks"], axis=-1)[..., :C.N]
         self.aerial = d["aerial"].astype(np.float32)

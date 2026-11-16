@@ -1,4 +1,4 @@
-# Python 3.11
+# Python 3.11 (also tested on 3.12)
 # Install: python -m pip install -r requirements.txt
 numpy==2.1.2
 scipy==1.17.1
@@ -10,3 +10,4 @@ gradio==6.31.0
 ipykernel==7.3.0
 nbformat==5.11.1
 nbconvert==7.17.1
+pytest==9.2.0
