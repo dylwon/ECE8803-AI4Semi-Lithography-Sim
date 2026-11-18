@@ -1,80 +1,48 @@
 # Neural Surrogate Lithography
 
-**ECE 8803-AI4 (AI for Semiconductor Process Technology and Digital Twins) - final project.**
-A physics-based ArF-immersion lithography simulator, a 10,000-clip process-window dataset, and neural
-surrogates that predict printed patterns, flag process-window hotspots and correct masks - organized by
-CRISP-DM and delivered as a Python package, a Jupyter walkthrough and a Gradio demo.
+Trained neural networks that iteratively predict outcomes of photomasks and correct them much orders of magnitude faster than running standard lithography simulators.
+
+## Problem Statement
+
+Chips are patterned by lithography: 193 nm light shines through a photomask and prints its pattern onto
+the wafer. The features (around 48 nm) are smaller than the light's wavelength, so the printed shape never
+matches the mask exactly: corners round, lines shrink and gaps close. It gets worse when the scanner's
+exposure (dose) or focus drifts, and a pattern that fails anywhere in that range, a **hotspot**, can ruin
+every chip printed from the mask. Fabs therefore simulate layouts at many dose and focus settings and
+repeatedly adjust the mask so it prints correctly (optical proximity correction, **OPC**), one of the most
+compute-heavy steps before manufacturing.
 
 <p align="center"><img src="results/1_prepare_data/fig_pipeline.png" width="95%"></p>
 
-> At nominal dose/focus the clip prints (c); at the (dose 0.95, focus 60 nm) process-window corner the
-> isolated 48 nm line prints with < 20 % of its area (d) - a hotspot that a nominal-only check misses.
+> One layout through the simulator: (a) the mask, (b) the light reaching the wafer, (c) what prints at
+> normal settings, (d) what prints with 5 % less exposure and 60 nm out of focus. The isolated line almost
+> disappears: a hotspot that a check at normal settings alone would miss.
 
-## 1. Business understanding
+## Project Goal
 
-| Item | This project |
+Train neural networks (**surrogates**) on a physics-based lithography simulator so they predict the
+printed pattern in milliseconds, use them to screen layouts for hotspots and to correct masks, and measure
+how accurate and how much faster they really are.
+
+## Results
+
+10,000 simulated layouts in 5 styles, exposure 0.90-1.10 x nominal, 0-90 nm out of focus. Every result is
+measured on layouts the models never saw during training.
+
+| | Result |
 |---|---|
-| Decision supported | (i) screen layout clips for **process-window hotspots** (bridge / open / missing / side-lobe) before mask tape-out; (ii) replace the imaging simulator inside verification and **OPC** loops |
-| Engineering reference | Calibrated physics simulation: Abbe partially coherent imaging (149-point source, exact immersion defocus) + Gaussian-diffused constant-threshold resist anchored on a 48/128 nm grating |
-| Physical scope | ArF immersion, lambda = 193 nm, NA = 1.35, conventional sigma = 0.7; dark-field binary Manhattan masks, features >= 40 nm on an 8 nm grid; 1.024 um periodic clips; dose 0.90-1.10; \|focus\| <= 90 nm; PW for hotspots: dose 0.95-1.05 x \|focus\| <= 60 nm |
-| Metrics | contour agreement \|dEPE\| (nm, mean/P95), IoU, aerial RMSE; hotspot PR-AUC, escape and false-alarm rates; OPC EPE, PV band, PW defects; wall-clock per clip |
-| Impact measures | desktop-hours (wall clock on one 8-thread CPU) per layer for PW verification and OPC, hotspot escapes / false alarms per 10k clips |
+| **Accuracy** | Printed edges within **1.0 nm** of the simulator on average (95 % of edges within 2.7 nm) |
+| **New layout styles** | Still accurate on styles never seen in training (95 % within 3.5 nm, vs 2.4 nm when seen); unreliable beyond the trained focus range |
+| **Speed** | **50x** faster than a straightforward simulator, but no faster than a well-optimized one |
+| **Hotspot screening** | Misses **3.6 %** of hotspots, vs **48.5 %** for a check at normal settings only |
+| **Mask correction** | Mask error cut from **11.1 to 4.3 nm** in one 2.5 ms network pass, **48x** faster than the standard optimization method (inverse lithography, 3.3 nm) |
 
-Research questions: **RQ1** accuracy and speed of process-conditioned surrogates; **RQ2** generalization
-to never-seen layout families (S2) and beyond the trained focus range (S3); **RQ3** hotspot detection
-without a full sweep; **RQ4** learned mask correction vs. inverse lithography.
+**Bottom line:** the surrogates are accurate, but their value is in fast decisions (hotspot screening and
+one-step mask correction), not in raw simulation speed. They imitate this simplified simulator, so
+production use would mean retraining on a rigorous simulator or wafer data. All numbers:
+`results/4_report/summary_table.md`; full walkthrough: `jupyter/Lithography-Simulator.ipynb`.
 
-## 2. Results at a glance
-
-| Question | Measured as | Result |
-|---|---|---|
-| RQ1 accuracy | FNO-FiLM vs simulator, 1,500 held-out clips x 7 focus levels | mean / P95 / P99 abs dEPE = 1.00 / 2.66 / 16.61 nm; IoU 0.962; 91.8 % of edge sites within 2 nm (U-Net 1.74 / 5.19 nm, Gaussian baseline 13.34 / 45.87 nm, SOCS K=24 0.33 / 0.81 nm) |
-| RQ1 speed | ms per clip per focus condition, CPU, batch 256 | FNO 0.74 vs NumPy reference 37.2 (50x) / uncached 87.8 (118x); batched band-limited Abbe 0.64 (ratio 0.9); SOCS K=24 0.13 |
-| RQ2 unseen families | P95 abs dEPE on F3+F5 clips | FNO trained on all families 2.49 nm; size-matched S2c 2.40 nm; F1/F2/F4 only (S2) 3.46 nm |
-| RQ2 focus extrapolation | P95 abs dEPE at 90 nm defocus | trained up to 90 nm 4.10 nm vs trained only up to 45 nm 23.86 nm |
-| RQ3 hotspots | escape rate / false-alarm rate, PR-AUC (S1 / unseen S2) | nominal-only check misses 48.5 %; FNO surrogate + rule 3.6 % / 3.8 %, PR-AUC 0.991 / 0.989; CNN PR-AUC 0.958 / 0.603; DRC rule 0.779 / 0.903 |
-| RQ4 mask correction | mean EPE to target (nm), PW-defect clips, time per clip | no OPC 11.10 (33 %); rule 8.84 (27 %); PW-aware ILT 3.30 (10 %, 0.12 s); learned OPC 4.27 (17 %, 2.5 ms, 48x faster); learned + 20 it. 3.09 |
-
-Generated by `scripts/4_report.py` (`results/4_report/summary_table.md`). Timings: Intel i7-12700K CPU,
-8 threads, no GPU; they vary by 15-30 % between runs, the ratios are stable.
-
-**Bottom line.** The surrogate meets the accuracy target (a few nm) everywhere in the trained process
-window, but its speed advantage exists only against an unoptimized simulator: a batched, band-limited
-implementation of the physics is just as fast, and SOCS is faster. The value of the learned models is at
-the decision level - process-window hotspot screening that generalizes to unseen layout styles, and
-one-shot mask correction ~50x faster than inverse lithography - while their failures concentrate on
-topologically marginal patterns, which a deployed flow should send back to the simulator.
-
-## 3. Repository map
-
-```
-litho/                      Python package, one module per stage (imported by the scripts, notebook and demo;
-                            never run directly)
-  config.py                 settings: physical constants, grids, process window, paths
-  simulator.py              physics simulator: NumPy reference + batched PyTorch Abbe imaging, SOCS, resist
-  data_gen.py               data generation: layout generator (F1 gratings ... F5 random), hotspot/EPE
-                            labels, layout features, dataset build/load, splits S1/S2/S2c/S3, leakage checks
-  models.py                 modeling: FNO, U-Net (FiLM), CNN and Gaussian baselines, hotspot ResNet, training
-  evaluation.py             evaluation: metrics and the surrogate-vs-simulator comparison
-  mask_correction.py        mask correction: rule-based OPC, process-window-aware ILT, learned OPC, sign-off
-  plotting.py               plots
-scripts/                    one runnable script per stage (run them in order)
-  1_prepare_data.py         validate the simulator, build the dataset, dataset summary
-  2_train.py                train every model (run table: --list)
-  3_evaluate.py             Task A surrogates, Task B hotspots, Task C mask correction, timings
-  4_report.py               figures, engineering impact, README summary
-jupyter/                    the CRISP-DM walkthrough notebook (loads cached results, runs in minutes):
-  Lithography-Simulator.ipynb
-demo/demo.py                Gradio demo
-results/                    saved outputs, one folder per stage script (named after the script that writes it)
-  1_prepare_data/           simulator checks, dataset summary, 3 figures
-  2_train/                  trained models (checkpoints/*.pt), training logs, hotspot baselines
-  3_evaluate/               evaluation metrics (JSON) and example predictions (NPZ)
-  4_report/                 result figures, engineering impact, README summary table
-data/                       dataset and layout features written by stage 1 and read by stages 2-4 (no code)
-```
-
-## 4. How to run
+## How to Run
 
 Set up the environment once:
 
@@ -84,83 +52,36 @@ python -m venv .venv
 python -m pip install -r requirements.txt
 ```
 
-**What do I need to run?** The dataset, the trained models and all results are already in the repository
-(`data/`, `results/`), so nothing has to be re-run, and each stage can also be run on its own:
+The dataset, trained models and results are already in the repository, so you can start right away:
 
-| Goal | Run |
-|---|---|
-| Read the results / follow the walkthrough | nothing: open `jupyter/Lithography-Simulator.ipynb`, select the `.venv` kernel, Run All |
-| Try the demo | `python demo/demo.py` (add `--share` for a public link) |
-| Rebuild the dataset from scratch | `python scripts/1_prepare_data.py --force` (~6 min; seeded, so the data come out the same) |
-| Reproduce everything from scratch | the four stage scripts below, once each, in order |
+- **Walkthrough:** open `jupyter/Lithography-Simulator.ipynb`, select the `.venv` kernel and Run All (a few minutes).
+- **Demo:** `python demo/demo.py`, then pick or draw a layout, set exposure and focus, and compare the
+  network with the simulator. Add `--share` for a temporary public link.
 
-**The four stages.** Each script in `scripts/` runs one stage: it imports the actual work from the `litho/`
-package, reads what earlier stages wrote and writes its own outputs to the `results/` folder with its name
-(e.g. `scripts/2_train.py` writes `results/2_train/`). The files in `litho/` are never run directly, and
-`data/` holds only generated data, no code.
+To reproduce everything from scratch, run the four steps in order:
 
-| Stage | Command | Uses `litho/` | Reads | Writes |
-|---|---|---|---|---|
-| 1 Prepare data | `python scripts/1_prepare_data.py` | simulator, data_gen, evaluation, plotting | - | `data/` (dataset, layout features), `results/1_prepare_data/` (simulator checks, dataset summary, 3 figures) |
-| 2 Train | `python scripts/2_train.py` | data_gen, models, mask_correction, evaluation | `data/` | `results/2_train/` (checkpoints, training logs, hotspot baselines) |
-| 3 Evaluate | `python scripts/3_evaluate.py` | data_gen, models, evaluation, mask_correction, simulator | `data/`, `results/2_train/checkpoints/` | `results/3_evaluate/` (accuracy, hotspots, mask correction, timings) |
-| 4 Report | `python scripts/4_report.py` | data_gen, evaluation, simulator, plotting | `data/`, `results/1_prepare_data/`, `results/3_evaluate/` | `results/4_report/` (figures, engineering impact, summary table) |
+| Step | Command | What it does | Output |
+|---|---|---|---|
+| 1 | `python scripts/1_prepare_data.py` | checks the simulator, then generates and simulates the 10,000 layouts (~7 min) | `data/`, `results/1_prepare_data/` |
+| 2 | `python scripts/2_train.py` | trains every network (~1 h on a CPU) | `results/2_train/` |
+| 3 | `python scripts/3_evaluate.py` | compares every model with the simulator (~15 min) | `results/3_evaluate/` |
+| 4 | `python scripts/4_report.py` | makes the figures, impact estimate and results table (~2 min) | `results/4_report/` |
 
-```powershell
-python scripts/1_prepare_data.py; python scripts/2_train.py; python scripts/3_evaluate.py; python scripts/4_report.py
+Steps 1 and 2 skip work that is already done (add `--force` to redo it). Timings vary by 15-30 % between runs.
+
+## Repository Layout
+
+```
+litho/      shared code: simulator, data generation, models, evaluation, mask correction, plots
+scripts/    the four steps above
+jupyter/    Lithography-Simulator.ipynb, the step-by-step walkthrough
+demo/       demo.py, the interactive Gradio demo
+data/       the generated dataset
+results/    saved outputs, one folder per step
 ```
 
-Stage 1 keeps an existing dataset, stage 2 skips models that are already trained, and stage 3 skips
-surrogates that are already evaluated. Stage 3 always re-measures the timings, so re-running stages 3 and 4
-changes the reported speed numbers by 15-30 %; the committed `results/` are the reported ones.
-Options for partial runs:
+## Data
 
-| Stage | Options | CPU time (i7-12700K, no other jobs running) |
-|---|---|---|
-| 1 Prepare data | `--skip-validation`, `--force` (rebuild the dataset) | ~7 min |
-| 2 Train | `--list`, `--only RUN ...`, `--force`, `--steps N` | ~1 h for all runs (estimate) |
-| 3 Evaluate | `--task A B C`, `--timing-only`, `--force` | ~15 min |
-| 4 Report | - | ~2 min |
-
-Training takes much longer on a busy CPU: keep (parallel terminals) x `--threads` at or below the 12
-physical cores and close other heavy programs.
-
-### Gradio demo
-
-`python demo/demo.py` serves the demo locally; `python demo/demo.py --share` prints a temporary public
-gradio.live link for a presentation. The demo needs only the committed checkpoints (not the dataset):
-choose a preset, generate a random clip of any family, or draw/upload a mask; set dose and focus; and
-compare the FNO surrogate with the physics simulator (printed contours, contour agreement in nm,
-runtime, process-window hotspot verdicts from the simulator, the surrogate and the CNN, and an optional
-learned-OPC correction verified by the simulator). Valid input ranges are stated on the page and
-out-of-range conditions are flagged as extrapolation. To host it permanently, create a Gradio Space on
-Hugging Face, push this repository and set `app_file: demo/demo.py` in the Space metadata (the app binds to
-`GRADIO_SERVER_NAME` when the platform provides it).
-
-## 5. Data provenance
-
-All data are synthetic and generated by this repository - no external or proprietary data. Every clip is
-reproducible from `(family, seed)`; the build is deterministic (seed 8803).
-
-| File | Contents |
-|---|---|
-| `data/dataset.npz` | masks (bit-packed), family, generator seed and parameters, defect flags at the 9 process-window corners, focus levels, metadata |
-| `data/dataset_<focus>nm.npz` | aerial images (float16, 32 x 32 exact band-limited grid) of all 10,000 clips at one defocus: how far the wafer sits from best focus, from `dataset_0nm.npz` (in focus) through 15, 30, 45, 60 and 75 to `dataset_90nm.npz`. One file per focus level keeps every file under GitHub's 100 MB limit |
-| `data/features.npy` | 8 geometric layout features per clip, for the rule-based and logistic hotspot baselines |
-
-`results/1_prepare_data/dataset_summary.json` records the optics/resist constants, the anchored threshold,
-per-family hotspot rates, run time and the split leakage checks (index and mask-hash overlap = 0).
-
-## 6. Limitations
-
-Scalar thin-mask imaging (no 3D-mask or polarization effects, which matter at NA 1.35), a
-constant-threshold resist without chemistry or stochastics, an idealized conventional source, 1 um
-clips rather than full chips, and CPU-only timings on one desktop. The study is a methodology
-demonstration: the surrogates reproduce *this* simulator, and the same pipeline would be re-trained on a
-rigorous simulator or wafer data before production use.
-
-## 7. References
-
-Hopkins 1953; Cobb 1998; Mack 2007; Wong 2001; Poonawala & Milanfar 2007; Li et al. 2021 (FNO);
-Ronneberger et al. 2015 (U-Net); Perez et al. 2018 (FiLM); LithoGAN, DOINN, LithoBench, GAN-OPC, Neural-ILT,
-DevelSet; ICCAD-2012/2013 contests; CRISP-DM.
+All data are generated by this repository with a fixed random seed in step 1. `data/dataset.npz` holds the layouts and their hotspot labels, and
+`data/dataset_<focus>nm.npz` contains the simulated images at each focus setting. `results/1_prepare_data/dataset_summary.json` records the settings and
+per-style statistics.
