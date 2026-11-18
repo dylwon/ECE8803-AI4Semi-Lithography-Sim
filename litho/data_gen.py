@@ -465,6 +465,11 @@ def hotspot_labels(masks, aerial, focus_levels=C.FOCUS_LEVELS):
     return np.stack([pw_defects(m, a[idx], th) for m, a in zip(masks, aerial)])
 
 
+def aerial_path(path, z):
+    """Aerial images at focus z are stored apart from the rest so every file stays under GitHub's 100 MB limit."""
+    return path.with_name(f"{path.stem}_{z:g}nm.npz")
+
+
 def build_dataset(n_per_family=2000, path=C.DATASET_PATH, log=print):
     C.ensure_dirs()
     t0 = time.time()
@@ -487,10 +492,11 @@ def build_dataset(n_per_family=2000, path=C.DATASET_PATH, log=print):
         seconds=dict(generate=t1 - t0, simulate=t2 - t1, label=t3 - t2), python=platform.python_version(),
         torch=torch.__version__, numpy=np.__version__,
     )
-    np.savez_compressed(path, masks=np.packbits(masks, axis=-1), aerial=aerial.astype(np.float16), family=fam,
-                        seed=seeds, params=params, defects=flags, focus_levels=np.array(C.FOCUS_LEVELS),
-                        meta=json.dumps(meta))
-    log(f"Saved {path} in {time.time() - t0:.0f} s")
+    np.savez_compressed(path, masks=np.packbits(masks, axis=-1), family=fam, seed=seeds, params=params, defects=flags,
+                        focus_levels=np.array(C.FOCUS_LEVELS), meta=json.dumps(meta))
+    for j, z in enumerate(C.FOCUS_LEVELS):
+        np.savez_compressed(aerial_path(path, z), aerial=aerial[:, j].astype(np.float16))
+    log(f"Saved {path} and {len(C.FOCUS_LEVELS)} aerial-image files in {time.time() - t0:.0f} s")
     return meta
 
 
@@ -503,12 +509,14 @@ class Dataset:
     def __init__(self, path=C.DATASET_PATH):
         d = np.load(path, allow_pickle=False)
         self.masks = np.unpackbits(d["masks"], axis=-1)[..., :C.N]
-        self.aerial = d["aerial"].astype(np.float32)
         self.family = d["family"].astype(np.int64)
         self.seed = d["seed"]
         self.params = d["params"]
         self.defects = d["defects"]
         self.focus_levels = tuple(float(z) for z in d["focus_levels"])
+        self.aerial = np.empty((len(self.masks), len(self.focus_levels), 32, 32), np.float32)
+        for j, z in enumerate(self.focus_levels):
+            self.aerial[:, j] = np.load(aerial_path(path, z), allow_pickle=False)["aerial"]
         self.meta = json.loads(str(d["meta"]))
         self.hotspot = self.defects.any(axis=(1, 2, 3))
         self._bl = None
@@ -573,7 +581,7 @@ def pick_per_family(idx, family, n_per_family, seed):
 
 
 def cached_features(ds, path=C.DATA_DIR / "features.npy"):
-    """Layout-feature matrix of every clip, cached next to the (git-ignored) dataset."""
+    """Layout-feature matrix of every clip, cached next to the dataset."""
     if path.exists():
         return np.load(path)
     F = feature_matrix(ds.masks)

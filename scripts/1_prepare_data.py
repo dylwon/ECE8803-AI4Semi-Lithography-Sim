@@ -8,7 +8,7 @@
 
 Usage:  python scripts/1_prepare_data.py [--skip-validation] [--force] [--per-family 2000]
 Output: results/1_prepare_data/ (simulator_validation.json, dataset_summary.json, fig_pipeline / fig_bossung /
-        fig_validation.png), data/dataset.npz + data/features.npy (git-ignored)
+        fig_validation.png), data/ (dataset.npz, dataset_<focus>nm.npz, features.npy)
 """
 import argparse
 import json
@@ -179,7 +179,7 @@ def summarize(ds, sp):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--skip-validation", action="store_true", help="skip the simulator checks and Figures 1-2")
-    ap.add_argument("--force", action="store_true", help="rebuild data/dataset.npz even if it exists (~6 min)")
+    ap.add_argument("--force", action="store_true", help="rebuild the dataset in data/ even if it exists (~6 min)")
     ap.add_argument("--per-family", type=int, default=2000)
     a = ap.parse_args()
     C.ensure_dirs()
