@@ -507,6 +507,11 @@ class Dataset:
     """In-memory dataset. masks (n, 128, 128) uint8; aerial (n, n_focus, 32, 32) float32."""
 
     def __init__(self, path=C.DATASET_PATH):
+        expected = [path] + [aerial_path(path, z) for z in C.FOCUS_LEVELS]
+        missing = [str(p) for p in expected if not p.exists()]
+        if missing:
+            raise FileNotFoundError("Dataset file(s) missing: " + ", ".join(missing)
+                                    + ". Run `python scripts/1_prepare_data.py` to generate them.")
         d = np.load(path, allow_pickle=False)
         self.masks = np.unpackbits(d["masks"], axis=-1)[..., :C.N]
         self.family = d["family"].astype(np.int64)

@@ -398,12 +398,17 @@ def train_surrogate(cfg, ds, idx_train, idx_val, log=print):
 
 @torch.no_grad()
 def predict(model, cfg, mask_bl, focus, dose=None, batch=256):
-    """Aerial image (n, 32, 32), or end-to-end resist logits (n, 64, 64) when cfg target == 'resist'."""
+    """Aerial image (n, 32, 32), or end-to-end resist logits (n, 64, 64) when cfg target == 'resist'.
+
+    dose only applies to end-to-end resist models; aerial-image models ignore it (dose acts in the resist step).
+    """
     mask_bl = np.asarray(mask_bl, np.float32)
     n = len(mask_bl)
     focus = np.broadcast_to(np.asarray(focus, np.float32), (n,))
     if cfg.get("target", "aerial") == "resist":
         dose = np.broadcast_to(np.asarray(1.0 if dose is None else dose, np.float32), (n,))
+    else:
+        dose = None
     outs = []
     for i in range(0, n, batch):
         c = cond_vector(focus[i:i + batch], None if dose is None else dose[i:i + batch])

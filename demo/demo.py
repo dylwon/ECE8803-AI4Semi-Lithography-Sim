@@ -62,7 +62,10 @@ PRESETS = presets()
 
 
 def mask_from_image(img):
-    """Sketch / upload -> 128 x 128 binary mask: dark or painted pixels become clear features."""
+    """Sketch / upload -> 128 x 128 binary mask: dark or painted pixels become clear features.
+
+    If they cover more than half the clip, the image is inverted (white-on-black works too).
+    """
     if isinstance(img, dict):
         img = img.get("composite")
     if img is None:
@@ -75,6 +78,8 @@ def mask_from_image(img):
     else:
         ink = a[..., :3].mean(-1) < 128
     small = np.asarray(Image.fromarray((ink * 255).astype(np.uint8)).resize((C.N, C.N), Image.BOX)) > 127
+    if small.mean() > 0.5:               # features are the minority colour
+        small = ~small
     m = small.astype(np.uint8)
     m[:C.MARGIN_PX] = 0; m[-C.MARGIN_PX:] = 0; m[:, :C.MARGIN_PX] = 0; m[:, -C.MARGIN_PX:] = 0
     return m
@@ -160,6 +165,7 @@ def run(source, preset, family, seed, sketch, upload, dose, focus, surrogate_lab
         opc_txt = (f"\n**Learned OPC** (one forward pass, verified with the simulator): mean |EPE| to target "
                    f"{np.abs(e_sim[ok]).mean():.2f} nm (drawn mask) -> {np.abs(e_opc[ok]).mean():.2f} nm (corrected mask).")
     fig.tight_layout()
+    plt.close(fig)                       # Gradio still renders the Figure object; this just stops the leak
 
     rec = json.loads((C.EVAL_DIR / "speed.json").read_text()) if (C.EVAL_DIR / "speed.json").exists() else {}
     batch_txt = ""
@@ -199,7 +205,7 @@ def build():
                 sketch = gr.Sketchpad(label="Draw features in black (512 px canvas = 1.024 um)", type="numpy",
                                       image_mode="RGBA", canvas_size=(512, 512),
                                       brush=gr.Brush(default_size=24, colors=["#000000"], color_mode="fixed"))
-                upload = gr.Image(label="...or upload a mask image (dark = feature)", type="numpy", sources=["upload"])
+                upload = gr.Image(label="...or upload a mask image (features = the minority colour)", type="numpy", sources=["upload"])
                 dose = gr.Slider(0.85, 1.15, value=1.0, step=0.01, label="Dose (x nominal)")
                 focus = gr.Slider(-120, 120, value=0, step=5, label="Focus (nm)")
                 surrogate = gr.Dropdown(list(SURROGATES), value=next(iter(SURROGATES), None), label="Surrogate model")
