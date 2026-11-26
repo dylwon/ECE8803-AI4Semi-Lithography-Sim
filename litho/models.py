@@ -6,6 +6,7 @@ The learned-OPC network lives in mask_correction.py with the rest of mask optimi
 """
 import copy
 import math
+import os
 import time
 
 import numpy as np
@@ -462,8 +463,12 @@ def predict_hotspot(model, ds_or_gray, idx=None, batch=512):
 # Checkpoints (weights_only loading: no arbitrary pickle execution)
 # ==============================================================================================
 def save(model, cfg, info, name):
+    """Write atomically (temp file + rename), so a parallel evaluate/demo run never loads a half-written file."""
     C.ensure_dirs()
-    torch.save(dict(cfg=cfg, info=info, state=model.state_dict()), C.CKPT_DIR / f"{name}.pt")
+    path = C.CKPT_DIR / f"{name}.pt"
+    tmp = path.with_suffix(".pt.tmp")
+    torch.save(dict(cfg=cfg, info=info, state=model.state_dict()), tmp)
+    os.replace(tmp, path)
 
 
 def load(name):
