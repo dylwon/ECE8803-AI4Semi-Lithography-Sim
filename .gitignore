@@ -4,6 +4,9 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 
+# Interrupted checkpoint writes (litho.models.save)
+*.pt.tmp
+
 # Run logs
 results/logs/
 
