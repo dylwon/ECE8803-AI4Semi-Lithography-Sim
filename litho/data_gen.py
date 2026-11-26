@@ -544,7 +544,8 @@ def splits(ds, seed=C.SEED):
     S1  random 70/15/15, stratified by family (in-distribution)
     S2  train/val on F1, F2, F4 clips of S1-train/val; test on F3 + F5 clips of S1-test (never-seen families)
     S2c size-matched control: random subset of S1-train with as many clips as S2-train (all families)
-    S3  same clips as S1, but training uses |focus| <= 45 nm; test at 60-90 nm (process extrapolation)
+    S3  same clips as S1, but training uses |focus| <= 45 nm; test at 60-90 nm (process extrapolation).
+        Not a separate entry in the returned dict: callers use the S1 indices with focus_max = 45 nm.
     """
     rng = np.random.default_rng(seed)
     tr, va, te = [], [], []
