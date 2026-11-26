@@ -171,7 +171,7 @@ def summarize(recs, ds):
                         for f in sorted({int(ds.family[r["clip"]]) for r in recs})}
     kinds = {}
     for k, name in enumerate(KINDS):
-        a = np.abs(np.concatenate([r["depe"][r["kind"] == k] for r in recs]))
+        a = np.abs(np.concatenate([r["depe"][r["kind"] == k] for r in recs])) if recs else np.zeros(0)
         kinds[name] = dict(n_sites=int(a.size), depe_mean=float(a.mean()) if a.size else float("nan"),
                            depe_p95=float(np.percentile(a, 95)) if a.size else float("nan"))
     out["by_kind"] = kinds
