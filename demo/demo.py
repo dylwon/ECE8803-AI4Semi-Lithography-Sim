@@ -158,8 +158,10 @@ def run(source, preset, family, seed, sketch, upload, dose, focus, surrogate_lab
         viz.contour(axs[3], l_opc, TH / dose, viz.GREEN)
         viz.frame(axs[3], "Learned-OPC mask + printed (sim)")
         e_opc = data.epe(l_opc, sites, dose, TH)
-        opc_txt = (f"\n**Learned OPC** (one forward pass, verified with the simulator): mean |EPE| to target "
-                   f"{np.abs(e_sim[ok]).mean():.2f} nm (drawn mask) -> {np.abs(e_opc[ok]).mean():.2f} nm (corrected mask).")
+        if ok.any():
+            opc_txt = (f"\n**Learned OPC** (one forward pass, verified with the simulator): mean |EPE| to target "
+                       f"{np.abs(e_sim[ok]).mean():.2f} nm (drawn mask) -> {np.abs(e_opc[ok]).mean():.2f} nm "
+                       f"(corrected mask).")
     fig.tight_layout()
 
     rec = json.loads((C.EVAL_DIR / "speed.json").read_text()) if (C.EVAL_DIR / "speed.json").exists() else {}
@@ -168,10 +170,15 @@ def run(source, preset, family, seed, sketch, upload, dose, focus, surrogate_lab
         batch_txt = (f" Batched benchmark (256 clips, CPU): simulator {rec['torch_abbe_batched']:.2f} ms/clip, "
                      f"NumPy reference {rec['numpy_reference_cached_pupils']:.1f} ms/clip, surrogate "
                      f"{rec[SURROGATES[surrogate_label]]:.2f} ms/clip.")
-    md = [f"### {desc}: dose {dose:.2f} x nominal, focus {focus:.0f} nm",
-          f"**Contour agreement** (surrogate vs simulator, {ok.sum()} edge sites): mean |dEPE| **{d.mean():.2f} nm**, "
-          f"P95 {np.percentile(d, 95):.2f} nm, max {d.max():.2f} nm.",
-          f"**Litho fidelity** (simulator vs drawn target): mean |EPE| {np.abs(e_sim[ok]).mean():.2f} nm.",
+    if ok.any():
+        agree_txt = (f"**Contour agreement** (surrogate vs simulator, {ok.sum()} edge sites): mean |dEPE| "
+                     f"**{d.mean():.2f} nm**, P95 {np.percentile(d, 95):.2f} nm, max {d.max():.2f} nm.")
+        fidelity_txt = f"**Litho fidelity** (simulator vs drawn target): mean |EPE| {np.abs(e_sim[ok]).mean():.2f} nm."
+    else:   # every edge site is within 16 nm of a corner (features of only a few pixels): no EPE statistics
+        agree_txt = ("**Contour agreement:** no side or line-end edge sites; the features are too small for EPE "
+                     "(draw features >= 40 nm wide).")
+        fidelity_txt = "**Litho fidelity:** --"
+    md = [f"### {desc}: dose {dose:.2f} x nominal, focus {focus:.0f} nm", agree_txt, fidelity_txt,
           f"**Runtime, this single clip:** simulator {1e3 * t_sim:.1f} ms vs surrogate {1e3 * t_nn:.1f} ms.{batch_txt}",
           "**Process-window hotspot check** (dose 0.95-1.05 x focus 0/30/60 nm):",
           f"- simulator (ground truth): {'HOTSPOT - ' + '; '.join(hs_sim[:3]) if hs_sim else 'clean'}",
