@@ -53,6 +53,15 @@ def ready(name):
     return p.exists() and p.stat().st_size > 0      # empty file = run still in progress
 
 
+def require(task, names):
+    """Stop with the training command to run instead of a FileNotFoundError deep inside torch.load."""
+    missing = [n for n in names if not ready(n)]
+    if missing:
+        runs = dict.fromkeys("hotspot" if n.startswith("hotspot_cnn_") else n for n in missing)   # 2_train run names
+        raise SystemExit(f"Task {task} needs the checkpoint(s) {', '.join(missing)}: "
+                         f"python scripts/2_train.py --only {' '.join(runs)}")
+
+
 def socs_fn(ds, sim32, k):
     return lambda ii, z: sim32.aerial_socs(torch.as_tensor(ds.masks[ii], dtype=torch.float32), z, k).numpy()
 
@@ -334,6 +343,7 @@ def update_cost(ds, SP):
 
 
 def task_b(ds, SP):
+    require("B", ["hotspot_cnn_S1", "hotspot_cnn_S2", "fno_film_S1", "fno_film_S2", "unet_film_S1", "unet_film_S2"])
     F = data.cached_features(ds)
     out, scores_npz = {}, {}
     for split in ("S1", "S2"):
