@@ -189,7 +189,9 @@ def signoff(targets, masks, simulator=None, pw_focus=(0.0, 60.0), pw_doses=(0.95
         s = data.edge_samples(t)
         lat256 = sim.resist_latent(nominal[i], 256)
         e = data.epe(lat256, s, 1.0, th)
-        ok = s["kind"] != 2
+        ae = np.abs(e[s["kind"] != 2])
+        if ae.size == 0:          # only corner sites (tiny features): no EPE statistics
+            ae = np.full(1, np.nan)
         lat = {z: sim.resist_latent(corners[z][i], C.N) for z in pw_focus}
         lat_nominal = lat[0.0] if 0.0 in lat else sim.resist_latent(nominal[i], C.N)
         prints = [d * lat[z] > th for z in pw_focus for d in pw_doses]
@@ -197,8 +199,8 @@ def signoff(targets, masks, simulator=None, pw_focus=(0.0, 60.0), pw_doses=(0.95
         pw = np.stack([data.defects(t, p) for p in prints])
         _, n_frag = ndimage.label(m)
         perim = np.abs(np.diff(m.astype(np.int8), axis=0)).sum() + np.abs(np.diff(m.astype(np.int8), axis=1)).sum()
-        rows.append(dict(epe_mean=float(np.abs(e[ok]).mean()), epe_p95=float(np.percentile(np.abs(e[ok]), 95)),
-                         epe_viol=int((np.abs(e[ok]) > 10).sum()), pv_band_nm2=float(pv_band),
+        rows.append(dict(epe_mean=float(ae.mean()), epe_p95=float(np.percentile(ae, 95)),
+                         epe_viol=int((ae > 10).sum()), pv_band_nm2=float(pv_band),
                          pw_defect=bool(pw.any()), nominal_defect=bool(data.defects(t, lat_nominal > th).any()),
                          fragments=int(n_frag), perimeter_um=float(perim * C.DX / 1000)))
     return rows
