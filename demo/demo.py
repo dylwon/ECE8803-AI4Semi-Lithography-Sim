@@ -85,7 +85,8 @@ def get_mask(source, preset, family, seed, sketch, upload):
         return PRESETS[preset], preset
     if source == "Random clip":
         f = C.FAMILIES.index(family)
-        return data.generate(f, int(seed))[0], f"{family}, seed {int(seed)}"
+        seed = 0 if seed is None else int(seed)          # a cleared Number box arrives as None
+        return data.generate(f, seed)[0], f"{family}, seed {seed}"
     m = mask_from_image(upload if upload is not None else sketch)
     if m is None or m.sum() == 0:
         raise gr.Error("Draw (or upload) at least one feature inside the design window.")
