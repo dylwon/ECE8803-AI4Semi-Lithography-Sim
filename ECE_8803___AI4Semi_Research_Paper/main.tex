@@ -1,0 +1,685 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+\begin{document}
+
+\title{Neural Surrogate Lithography\\
+}
+
+% Every number quoted below is generated from results/metrics/*.json by scripts/09_paper_tables.py
+\input{generated/results_macros}
+\graphicspath{{figures/}}
+
+\author{\IEEEauthorblockN{Dylan Wong}
+\IEEEauthorblockA{\textit{School of Electrical and Computer Engineering} \\
+\textit{Georgia Institute of Technology}\\
+Atlanta, GA, USA}
+\and
+\IEEEauthorblockN{Matthew Gjanci}
+\IEEEauthorblockA{\textit{School of Electrical and Computer Engineering} \\
+\textit{Georgia Institute of Technology}\\
+Atlanta, GA, USA}
+\and
+\IEEEauthorblockN{Pruthav Patel}
+\IEEEauthorblockA{\textit{School of Electrical and Computer Engineering} \\
+\textit{Georgia Institute of Technology}\\
+Atlanta, GA, USA}
+\and
+\IEEEauthorblockN{Abdala Jabase}
+\IEEEauthorblockA{\textit{School of Electrical and Computer Engineering} \\
+\textit{Georgia Institute of Technology}\\
+Atlanta, GA, USA}
+}
+
+\maketitle
+
+\begin{abstract}
+Optical lithography now prints features smaller than the wavelength of the light it uses, so the printed
+pattern never quite matches the drawn layout. Corners round off, line ends pull back, narrow lines pinch
+and narrow spaces bridge, and all of these errors get worse toward the edges of the dose--focus process
+window. To catch and fix them, optical proximity correction (OPC) and lithography verification run a
+physical imaging model on every critical pattern at many process conditions, which is slow at full-chip
+scale. We build and validate a partially coherent ArF-immersion lithography simulator (Abbe imaging with
+a \NSource-point source, exact defocus, and a diffused constant-threshold resist), use it to generate
+\NClips{} Manhattan layout clips from five pattern families at \NFocus{} focus levels, and train neural
+surrogates that predict a mask's aerial image at a given focus. We show that the aerial image is
+band-limited to $2\mathrm{NA}/\lambda$, so each $1.024~\mu$m clip can be stored on a $32\times32$ grid
+without losing information, and both the simulator and the networks take advantage of this. On held-out
+clips, a Fourier neural operator (FNO) with FiLM focus conditioning places printed edges within
+\FNOMean{} nm of the simulator on average (\FNOPnf{} nm at the 95th percentile) and runs
+\SpeedFNOvsNumpy--\SpeedFNOvsNumpyUncached$\times$ faster than a reference NumPy implementation of the
+same physics. However, a batched, physics-aware version of the simulator and a truncated Hopkins/SOCS
+model are just as fast as the networks on a CPU. The surrogates help most when they drive decisions. A
+surrogate-plus-rule detector finds \HSFNORecall\% of process-window hotspots at a \HSFNOFA\% false-alarm
+rate and keeps working on layout families it has never seen (PR-AUC \HSFNOAPSTwo, while a black-box CNN
+drops to \HSCNNAPSTwo). A learned OPC network cuts the mean edge-placement error from \OPCNoneEPE{} to
+\OPCLearnedEPE{} nm in a single forward pass, \OPCSpeedup$\times$ faster than process-window-aware
+inverse lithography. We also show where the surrogates fail (patterns close to a topology change, unseen
+layout families, and focus extrapolation) and estimate the engineering impact.
+\end{abstract}
+
+\begin{IEEEkeywords}
+computational lithography, neural surrogate, Fourier neural operator, optical proximity correction,
+inverse lithography, hotspot detection, process window
+\end{IEEEkeywords}
+
+% =====================================================================================================
+\section{Introduction}
+% =====================================================================================================
+Chips are made by shining ultraviolet light through a photomask onto a wafer coated with photoresist.
+Today's features are smaller than the 193~nm wavelength of that light, so the projection lens cannot pass
+the finest details of the mask, and the printed pattern differs from the drawn layout. Small differences
+are acceptable. A broken wire (an open) or two wires that touch (a short) are not: either one makes the
+chip fail. Because one mask prints every die on every wafer, a single uncorrected weak spot is copied
+millions of times. Masks are therefore deliberately pre-distorted by optical proximity correction (OPC)
+and inverse lithography technology (ILT) so that what prints matches the
+target~\cite{wong2001,cobb1998,pang2021}, and every layout is checked by simulation across the
+dose--focus process window before the mask is made~\cite{mack2007}. Running accurate simulations at many
+process conditions is one of the most compute-intensive steps between design and manufacturing.
+
+Machine learning offers faster alternatives. Generative and optics-inspired networks predict printed
+contours~\cite{ye2019lithogan,yang2022doinn,zheng2023lithobench}, learned models generate OPC
+masks~\cite{yang2018ganopc,jiang2020neuralilt,chen2021develset}, and convolutional classifiers flag
+lithography hotspots~\cite{torres2012,yang2019hotspot}. Before a fab could rely on such models, three
+questions need answers: (i) Are the surrogates accurate \emph{across the process window}, and not only
+at nominal conditions? (ii) Do they work on layout styles they have never seen? (iii) Are they actually
+faster than a well-implemented physics simulator?
+
+We answer these questions with an end-to-end, reproducible study organized around the CRISP-DM
+process~\cite{wirth2000crispdm}. Our contributions are:
+\begin{enumerate}
+\item A validated ArF-immersion simulator (scalar and thin-mask, with Abbe/Hopkins imaging, exact
+immersion defocus and a diffused threshold resist). We show analytically that the aerial image is
+band-limited to $2\mathrm{NA}/\lambda$, which makes a $32\times32$ grid lossless for a $1.024~\mu$m clip,
+and we use a SOCS decomposition~\cite{cobb1998} as the engineering reference.
+\item Neural surrogates (FNO~\cite{li2021fno} and U-Net~\cite{ronneberger2015unet}) that take the process
+condition as an input through FiLM~\cite{perez2018film} and end in a physics projection layer. We test
+them on held-out clips, on layout families they never saw, and beyond the trained focus range, and we
+run a control experiment for every added component.
+\item Process-window hotspot detection that compares a design-rule baseline, a feature-based logistic
+model, a CNN classifier and a physics-structured surrogate~+~rule detector against a nominal-only
+control.
+\item Learned one-shot OPC, compared with rule-based OPC and process-window-aware
+ILT~\cite{poonawala2007}. Every mask is signed off with the full simulator.
+\item A realistic accounting of speed and engineering impact, plus a GitHub repository with a Jupyter
+walkthrough and an interactive Gradio demo.
+\end{enumerate}
+
+% =====================================================================================================
+\section{Background and Related Work}
+% =====================================================================================================
+\subsection{Partially coherent imaging and the process window}
+A projection scanner with numerical aperture NA can only pass mask spatial frequencies up to
+$\mathrm{NA}/\lambda$ for each illumination direction. The Rayleigh relations
+\begin{equation}
+R = k_1\frac{\lambda}{\mathrm{NA}}, \qquad \mathrm{DOF} = k_2\frac{\lambda}{\mathrm{NA}^2}
+\label{eq:rayleigh}
+\end{equation}
+capture the trade-off between resolution $R$ and depth of focus (DOF)~\cite{mack2007,wong2001}: a larger
+NA resolves smaller features but leaves less room for focus error. With partially coherent illumination,
+the image is the sum of the coherent images formed by each point of the source (the Abbe formulation).
+Hopkins wrote the same image as a bilinear form in the mask spectrum, weighted by the transmission cross
+coefficient (TCC)~\cite{hopkins1953}. Cobb's sum of coherent systems (SOCS) breaks the TCC into a few
+coherent kernels and is the basis of fast model-based OPC~\cite{cobb1998}. The \emph{process window} is
+the range of dose and focus over which the printed critical dimension (CD) stays within specification,
+and it is usually shown with Bossung curves~\cite{mack2007}.
+
+\subsection{OPC, ILT and hotspots}
+Rule-based OPC applies fixed edge biases and line-end extensions from a lookup table. Model-based OPC
+instead moves edge fragments step by step using a calibrated imaging model~\cite{cobb1998,wong2001}. ILT
+treats mask design as an inverse imaging problem: it runs gradient descent through a differentiable model,
+with sigmoid relaxations of the mask and resist~\cite{poonawala2007,granik2006,ma2010}. ILT gives the
+best fidelity and process window, but it is computationally expensive~\cite{pang2021}. Layout
+\emph{hotspots} are patterns that fail somewhere in the process window. The ICCAD-2012 contest
+established machine-learning hotspot detection~\cite{torres2012}, and the ICCAD-2013 contest standardized
+the metrics for mask optimization (EPE and PV band)~\cite{banerjee2013}.
+
+\subsection{Machine learning for lithography}
+LithoGAN uses a conditional GAN to predict resist contours from masks~\cite{ye2019lithogan}. DOINN
+combines a Fourier branch for global context with a CNN branch for local detail and reports an
+85$\times$ speedup at 1\% accuracy loss~\cite{yang2022doinn}. LithoBench is a benchmark for
+lithography-simulation and mask-optimization networks~\cite{zheng2023lithobench}.
+GAN-OPC~\cite{yang2018ganopc}, Neural-ILT~\cite{jiang2020neuralilt} and DevelSet~\cite{chen2021develset}
+generate OPC masks with networks trained against lithography models, and deep biased learning detects
+hotspots directly from layout clips~\cite{yang2019hotspot}. Our models build on the U-Net
+encoder--decoder~\cite{ronneberger2015unet}, the Fourier neural operator (FNO), which learns integral
+kernels in Fourier space~\cite{li2021fno}, feature-wise linear modulation (FiLM) for
+conditioning~\cite{perez2018film}, and residual networks~\cite{he2016resnet}, all implemented in
+PyTorch~\cite{paszke2019pytorch}. Unlike most prior work, we condition the models on focus and dose,
+evaluate them across the full process window, hold out entire layout families, and compare speed against
+an optimized physics simulator rather than an unoptimized one.
+
+% =====================================================================================================
+\section{Physics-Based Lithography Simulator}
+% =====================================================================================================
+\subsection{Imaging model}
+Each clip is a $1.024\times1.024~\mu$m$^2$ binary dark-field mask $m(\mathbf{x})$ on an 8~nm grid
+($128\times128$ pixels, where 1 marks a clear opening). We treat it as one period of a repeating layout,
+so FFT-based imaging has no edge artifacts. The illumination is a conventional source with partial
+coherence $\sigma=0.7$, sampled at \NSource{} area-weighted points $\mathbf{s}_j$ with weights $w_j$
+($\sum_j w_j=1$). The Abbe aerial image at defocus $z$ is
+\begin{equation}
+I(\mathbf{x};z)=\sum_j w_j\left|\mathcal{F}^{-1}\!\left\{M(\mathbf{f})\,P(\mathbf{f}+\mathbf{s}_j;z)\right\}\right|^2,
+\label{eq:abbe}
+\end{equation}
+where $M=\mathcal{F}\{m\}$ is the mask spectrum. The pupil of the immersion lens ($\lambda=193$~nm,
+$\mathrm{NA}=1.35$, water index $n=1.44$), including the exact (non-paraxial) defocus phase, is
+\begin{equation}
+P(\mathbf{f};z)=\mathrm{circ}\!\left(\frac{\lambda|\mathbf{f}|}{\mathrm{NA}}\right)
+\exp\!\left[i2\pi z\left(\sqrt{\tfrac{n^2}{\lambda^2}-|\mathbf{f}|^2}-\tfrac{n}{\lambda}\right)\right].
+\label{eq:pupil}
+\end{equation}
+The image is normalized so that a fully clear mask gives $I\equiv1$.
+
+\subsection{Hopkins TCC and SOCS}
+Expanding (\ref{eq:abbe}) gives Hopkins' bilinear form
+$I(\mathbf{x})=\sum_{\mathbf{f}',\mathbf{f}''}T(\mathbf{f}',\mathbf{f}'')M(\mathbf{f}')M^*(\mathbf{f}'')
+e^{i2\pi(\mathbf{f}'-\mathbf{f}'')\cdot\mathbf{x}}$ with
+$T(\mathbf{f}',\mathbf{f}'')=\sum_j w_jP(\mathbf{f}'+\mathbf{s}_j)P^*(\mathbf{f}''+\mathbf{s}_j)$~\cite{hopkins1953}.
+If we write $T=A^{H}A$ with $A_{j\mathbf{f}}=\sqrt{w_j}P(\mathbf{f}+\mathbf{s}_j)$, the singular value
+decomposition $A=U\Sigma V^{H}$ gives the SOCS form~\cite{cobb1998}
+\begin{equation}
+I(\mathbf{x})=\sum_{k=1}^{K}\alpha_k\left|\mathcal{F}^{-1}\{\phi_k(\mathbf{f})M(\mathbf{f})\}\right|^2,
+\quad \alpha_k=\Sigma_{kk}^2,\ \phi_k=V^{H}_{k,\cdot},
+\label{eq:socs}
+\end{equation}
+which is exact for $K=\mathrm{rank}(A)=\NSource$, and for smaller $K$ it is the best possible rank-$K$
+approximation. We use truncated SOCS ($K=8$ and 24) as the fast \emph{engineering reference} model, and
+$K=24$ inside ILT.
+
+\subsection{A lossless $32\times32$ representation}
+Each coherent field in (\ref{eq:abbe}) only contains spatial frequencies inside a disk of radius
+$\mathrm{NA}/\lambda$. Taking its squared magnitude at most doubles that range, so each intensity
+term, and therefore $I$, has no content above $2\mathrm{NA}/\lambda$. For a clip of length $L=1024$~nm,
+this limit is $2\mathrm{NA}L/\lambda=\BandCycles$ cycles across the clip, which is below the 16-cycle
+Nyquist limit of a $32\times32$ grid (32~nm samples). The image also depends only on mask frequencies up
+to $\mathrm{NA}(1+\sigma)/\lambda$ (12.2 cycles). As a result, (a) the simulator computes the inverse FFTs
+in (\ref{eq:abbe}) directly on a $32\times32$ grid, (b) the surrogates take the $32\times32$
+Fourier-cropped mask as input and predict the $32\times32$ image, and (c) whenever contours need finer
+sampling, we obtain it by exact Fourier interpolation. In practice, the $32\times32$ result matches a
+full $128\times128$ NumPy calculation to within \BandErr, and the spectral energy above the cutoff is
+\BandEnergy{} of the total.
+
+\subsection{Resist model and calibration}
+We model acid diffusion with a Gaussian blur of $\sigma_r=10$~nm and development with a constant threshold
+$t$~\cite{mack2007}: a point prints if
+\begin{equation}
+D\,(G_{\sigma_r}\ast I)(\mathbf{x};z) > t,
+\label{eq:resist}
+\end{equation}
+where $D$ is the relative dose. Because $D$ only scales the latent image, one imaging run per focus value
+gives the result at every dose. As is common practice in fabs, we anchor $t$ so that a dense grating of
+48~nm lines at 128~nm pitch prints on size at nominal dose and focus, which gives $t=\Threshold$. We do
+not use a 1:1 grating as the anchor because it prints isofocally: its CD stays at 64.0~nm at every focus
+value in our model, which would hide the effect of focus.
+
+\subsection{Validation}
+Table~\ref{tab:validation} lists the checks we ran before training any model. The image contrast of 1:1
+gratings drops to zero below an 88~nm pitch. This is close to the theoretical limit
+$\lambda/(\mathrm{NA}(1+\sigma))=84$~nm; the small gap exists because the outermost source points sit
+slightly inside $\sigma=0.7$ (Fig.~\ref{fig:bossung}). The Bossung curves are symmetric in focus, as
+expected for a scalar model with a symmetric source. The \NSource-point source is within \ConvErr\% of a
+3{,}033-point reference, and the anchor grating stays within $\pm10\%$ CD over a \DOFnom~nm depth of
+focus at nominal dose. Fig.~\ref{fig:pipeline} shows the full pipeline on a hand-drawn clip. The clip
+prints correctly at nominal conditions, but at the (0.95, 60~nm) process corner the isolated 48~nm line
+almost disappears. This is a process-window hotspot that a check at nominal conditions alone would miss.
+
+\begin{table}[t]
+\caption{Simulator validation checks}
+\label{tab:validation}
+\centering
+\input{generated/tab_validation}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_pipeline.pdf}
+\caption{Simulator pipeline on a hand-drawn 1.024~$\mu$m clip with 48~nm features. (a) Target mask.
+(b) Aerial image at nominal focus. (c) Printed contour (blue) at nominal dose and focus, showing corner
+rounding and line-end pull-back. (d) At dose 0.95 and 60~nm defocus, the dense lines neck and less than
+20\% of the isolated line prints (a missing-feature hotspot).}
+\label{fig:pipeline}
+\end{figure*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_bossung.pdf}
+\caption{Left: Bossung curves of the anchor grating (shaded: $\pm10\%$ CD specification). Right:
+aerial-image contrast of 1:1 gratings versus pitch; the contrast vanishes below
+$\lambda/(\mathrm{NA}(1+\sigma))$.}
+\label{fig:bossung}
+\end{figure}
+
+% =====================================================================================================
+\section{Dataset}
+% =====================================================================================================
+\subsection{Layout families}
+A rule-based generator creates Manhattan clips in five families (Table~\ref{tab:data},
+Fig.~\ref{fig:dataset}): F1 line/space gratings; F2 line ends (tip-to-tip and tip-to-line gaps); F3
+contacts and vias (dense, staggered, random and isolated); F4 bends (L, T, U, jog and comb shapes); and F5
+random rectangles, placed by rejection sampling under minimum width and space rules. All features stay
+96~nm away from the clip edge, so features in neighboring tiles are at least 192~nm apart. We tuned the
+parameter ranges toward the resolution limit so that 20--40\% of the clips in every family are hotspots,
+and we rejected exact duplicate masks. Each of the \NClips{} clips is simulated at \NFocus{} defocus
+values $|z|\in\{0,15,\ldots,90\}$~nm (the model is symmetric in $\pm z$), giving \NAerial{} aerial
+images; doses are applied analytically. Generating, simulating and labeling the whole dataset takes
+\GenMinutes~min on a desktop CPU and is fully deterministic given the random seeds.
+
+\begin{table}[t]
+\caption{Layout families and process-window hotspot labels}
+\label{tab:data}
+\centering
+\input{generated/tab_data}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{fig_dataset.pdf}
+\caption{Layout families (top: clean clips, bottom: hotspot clips) with the printed contour at nominal dose
+and focus (blue). Many hotspot clips print correctly at nominal conditions and fail only at a
+process-window corner. Right: hotspot rate, failure rate at nominal conditions, and defect-type rates per
+family.}
+\label{fig:dataset}
+\end{figure*}
+
+\subsection{Labels}
+\emph{Hotspots.} A clip is labeled a hotspot if, at any process-window corner
+$D\in\{0.95,1.00,1.05\}\times|z|\in\{0,30,60\}$~nm, its printed pattern (\ref{eq:resist}) shows one of
+four defects: a \emph{bridge} (one printed component, i.e. one connected printed shape, touches two target
+polygons), a \emph{break} (one target polygon prints as two or more components), a \emph{missing}
+feature (less than 20\% of a target polygon prints), or an \emph{extra} printed component (a side lobe).
+All four are topological defects, the kind that kill a chip.
+\emph{Edge placement error (EPE).} We place sample sites every 16~nm along the target edges and tag each
+one as a side, a line end (edge run $\le120$~nm) or a corner (within 16~nm of a corner). The signed EPE at
+a site is the distance from the target edge to the printed contour, measured along the outward normal.
+We find it with sub-nanometer precision on the exactly interpolated 4~nm latent image, searching up to
+$\pm40$~nm~\cite{banerjee2013}. To score a surrogate, we report
+$|\Delta\mathrm{EPE}|=|\mathrm{EPE}_{\mathrm{model}}-\mathrm{EPE}_{\mathrm{sim}}|$ at non-corner sites,
+which is how far the predicted contour lies from the simulated one.
+
+\subsection{Splits and leakage control}
+We split the data by clip: all focus and dose conditions of a clip stay in the same split, so a test clip
+is never seen during training. \emph{S1} is a random 70/15/15 train/validation/test split, stratified by
+family (\NTrainClips/\NValClips/\NTestClips{} clips). \emph{S2} trains only on F1, F2 and F4 and tests on
+the F3 and F5 clips of the S1 test set (\NSTwoTest{} clips from families the model has never seen).
+\emph{S2c} is a control for S2: it is trained on a random subset of S1-train with the same number of
+clips as S2-train. \emph{S3} uses the S1 clips but trains only with $|z|\le45$~nm and tests at 60--90~nm.
+Index and mask-hash checks confirm that no training clip appears in a test set, in every split.
+
+% =====================================================================================================
+\section{Methods}
+% =====================================================================================================
+\subsection{Comparison design}
+Following the course guidance, we answer each question by comparing four models: an engineering
+reference, a simple transparent model, the proposed method, and a control that removes the added
+component (Table~\ref{tab:design}).
+
+\begin{table}[t]
+\caption{Comparison design}
+\label{tab:design}
+\centering
+\footnotesize
+\begin{tabular}{p{1.25cm}p{1.95cm}p{1.95cm}p{1.95cm}}
+\hline
+ & Task A (image) & Task B (hotspot) & Task C (OPC) \\
+\hline
+Engineering reference & SOCS $K{=}8,24$ & DRC rule (min width, space, area) & Rule table (bias, line-end extension) \\
+Simple model & B1: 4-parameter Gaussian; B2: 4-layer CNN & Logistic regression on 8 layout features & --- \\
+Proposed & FNO/U-Net + FiLM + band-limit projection & CNN classifier; surrogate + rule & PW-aware ILT; learned OPC (+refine) \\
+Control & no / input-channel conditioning, no projection, end-to-end resist & nominal-only simulation & nominal-only ILT \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Forward surrogates (Task A)}
+The input is the $32\times32$ band-limited mask; the output is the $32\times32$ aerial image at
+defocus $|z|$, conditioned through $c=|z|/90$~nm. In the U-Net (three down-sampling levels, 16 base
+channels, circular padding to respect the tiled clip) and the FNO (four spectral layers, width 16, 16
+retained modes per axis, which covers the entire 14.3-cycle output band), each block is modulated by FiLM,
+$\mathbf{h}\leftarrow\mathbf{h}\odot(1+\gamma(c))+\beta(c)$~\cite{perez2018film}. An FNO layer computes
+\begin{equation}
+v_{l+1}=\mathrm{GELU}\!\left(\mathrm{FiLM}_l\!\left(W_lv_l+\mathcal{F}^{-1}\{R_l\cdot\mathcal{F}v_l\}\right)\right)
+\label{eq:fno}
+\end{equation}
+with learned complex weights $R_l$ on the retained modes~\cite{li2021fno}. The final \emph{band-limit
+projection} $\Pi_B$ zeroes all output frequencies above $2\mathrm{NA}/\lambda$, removing error that no
+aerial image can contain. Training uses exact dihedral (D4) augmentation (the source and pupil are
+symmetric under 90$^\circ$ rotations and mirrors), MSE loss, AdamW~\cite{loshchilov2019adamw} with a cosine
+schedule, batch 32 and 1{,}200 steps, sampling one random focus level per clip. The printed result at any
+dose follows analytically from (\ref{eq:resist}). Baselines are B1, a Gaussian optical kernel
+$I=a\,(G_{\sigma(z)}\ast m)+b$ with $\sigma(z)^2=\sigma_0^2+(cz)^2$ fitted by least squares, and B2, a
+four-layer $5\times5$ CNN with focus as an input channel. Controls remove FiLM (no or input-channel
+conditioning), remove $\Pi_B$, use a contour-weighted loss, or predict the printed pattern end to end from
+$(m,z,D)$ with a BCE + Dice loss at 16~nm resolution.
+
+\subsection{Hotspot detectors (Task B)}
+The DRC-style reference flags a clip when its minimum width, space or polygon area violates limits
+calibrated on the training split (grid search for maximum F1). The logistic model uses eight geometric
+features (minimum width, space and area, density, polygon, line-end and corner counts, perimeter). The CNN
+is a small residual network~\cite{he2016resnet} on the $64\times64$ area-averaged mask with global max+mean
+pooling, class-weighted BCE and D4 augmentation. The physics-structured detector runs the FNO surrogate at
+the process-window focus values, applies (\ref{eq:resist}) at each dose and evaluates the same topological
+rule as the labels; its score counts failing conditions on an extended dose--focus grid (weight 10 inside
+the window), so a score $\ge10$ reproduces the label definition. Operating points of the CNN and logistic
+models are set on the validation split at 95\% recall.
+
+\subsection{Mask optimization (Task C)}
+ILT optimizes mask pixels $m=\mathrm{sigmoid}(\theta)$ (initialized at the target) through the SOCS model,
+\begin{equation}
+\min_\theta \sum_{c}\omega_c\left\|\mathrm{sig}\!\left(\beta(D_cR(m;z_c)-t)\right)-T\right\|^2
++\lambda_{\mathrm{TV}}\mathrm{TV}(m)+\lambda_b\!\sum 4m(1-m),
+\label{eq:ilt}
+\end{equation}
+following Poonawala and Milanfar~\cite{poonawala2007}, where $R$ is the diffused latent image, $T$ the
+target and $\beta=50$. The process-window-aware version sums over $D\in\{0.95,1,1.05\}$ at
+$z\in\{0,60\}$~nm (nominal weight 2), the control uses nominal conditions only; the discreteness penalty
+keeps the optimized gray mask close to the binary mask that is finally written. Adam~\cite{kingma2015adam}
+runs for 150 iterations. The rule-based reference grows or shrinks side edges and extends line ends where
+space and width rules allow, with the table calibrated on training clips. The learned OPC network
+(OPCNet) is a U-Net that maps the target to a residual correction of the mask logits, trained with BCE to
+reproduce PW-aware ILT masks of \OPCTrainClips{} training clips (in the spirit of GAN-OPC and
+Neural-ILT~\cite{yang2018ganopc,jiang2020neuralilt}); ``learned + refine'' runs 20 ILT iterations from its
+output. All masks are signed off with the full \NSource-point Abbe model: nominal EPE, the process-variation
+(PV) band over dose $\{0.95,1.05\}\times$ focus $\{0,60\}$~nm~\cite{banerjee2013}, and topological defects.
+
+% =====================================================================================================
+\section{Results}
+% =====================================================================================================
+All results are on held-out data; timings are medians on an Intel i7-12700K CPU (8 threads, batch 256,
+warm-up excluded). Fig.~\ref{fig:workflow} summarizes the workflow.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.9\textwidth]{fig_workflow.pdf}
+\caption{Project workflow. Offline: validated simulator, layout generator, labeled process-window dataset and
+trained models. Online: a new clip and process condition are mapped to an aerial image by the surrogate, to
+a printed contour by the analytic resist model, and to engineering decisions.}
+\label{fig:workflow}
+\end{figure*}
+
+\subsection{Accuracy and speed of the forward surrogates (RQ1)}
+Table~\ref{tab:taskA} compares the surrogates with the references on the 1{,}500 S1 test clips at all
+seven focus levels (the FNO and U-Net additionally at the three dose corners; the other models at nominal
+dose). The FNO with FiLM conditioning is the most accurate network: its printed contours lie
+\FNOMean~nm (mean) and \FNOPnf~nm (P95) from the simulated ones (\FNONomMean/\FNONomPnf~nm at nominal dose
+alone), \FNOWithinTwo\% of all edge sites agree within 2~nm, and the printed-area IoU is \FNOIoU. Across
+three training seeds the nominal-dose P95 is
+\FNOSeedMean~$\pm$~\FNOSeedStd~nm, and every FNO seed beats the next-best network, so the ranking is not a
+seed artifact. The 0.56-M-parameter U-Net reaches \UNetMean/\UNetPnf~nm and varies much more between seeds
+(P95 \UNetSeedMean~$\pm$~\UNetSeedStd~nm); even its best seed is worse than the 14-k-parameter CNN
+(\CNNMean/\CNNPnf~nm), whose
+$5\times5$ kernels on the 32~nm grid already span the optical interaction range; we hypothesize (without
+having tested it) that the U-Net's per-sample group normalization and pooling discard the absolute
+intensity level and exact sample positions on which an aerial image depends. The Gaussian kernel
+model fails (\GaussMean/\GaussPnf~nm): a single positive blur cannot represent the coherent ringing and
+proximity interactions that decide where a contour lands. Truncated SOCS, the engineering reference, is
+the most accurate fast model (\SOCStwfMean/\SOCStwfPnf~nm at $K=24$). Fig.~\ref{fig:accuracy}(b) shows
+that the networks' error is U-shaped in focus (FNO P95 \FNOPnfZero~nm at best focus, \FNOPnfSixty~nm at
+60~nm and \FNOPnfNinety~nm at 90~nm), whereas the SOCS error grows monotonically with defocus. At large
+defocus the image slope decreases, so the same intensity error moves the contour further
+($\mathrm{EPE}\approx\Delta I/|\nabla I|$). Best focus and 90~nm are also the two ends of the conditioning
+range: the S3 model, trained on $|z|\le45$~nm, likewise has its largest in-range errors at 0 and 45~nm,
+which suggests that the FiLM interpolation is least accurate at the edges of the trained range. Qualitative contours are shown in Fig.~\ref{fig:examples}.
+
+\begin{table}[t]
+\caption{Surrogate accuracy on S1 test clips ($|\Delta$EPE$|$ in nm, all focus levels; FNO and U-Net also over doses 0.95--1.05) and time per clip per focus condition}
+\label{tab:taskA}
+\centering
+\input{generated/tab_taskA}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig_accuracy.pdf}
+\caption{(a) Contour error of each model on held-out clips. (b) P95 error versus defocus; dashed/dotted
+lines are models trained only with $|z|\le45$~nm (S3), shaded region = focus extrapolation.}
+\label{fig:accuracy}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig_examples.pdf}
+\caption{Printed contours of one held-out clip per family at best focus (top) and 60~nm defocus (bottom):
+simulator (solid), FNO-FiLM (dashed) and the Gaussian baseline B1 (dotted). Gray: drawn target.}
+\label{fig:examples}
+\end{figure*}
+
+\emph{Speed.} The FNO needs \TFNO~ms per clip and focus condition: \SpeedFNOvsNumpy$\times$ less than a
+straightforward NumPy Abbe implementation with cached pupils (\TNumpy~ms) and \SpeedFNOvsNumpyUncached$\times$
+less than one that rebuilds the pupils for every clip (\TNumpyUncached~ms), so the 100$\times$ target of our
+proposal is reached only against an unoptimized, single-clip implementation.
+Against our own physics-optimized simulator---batched PyTorch Abbe imaging on the lossless $32\times32$
+grid, \TAbbe~ms per clip---the speed ratio is only \SpeedFNOvsAbbe, and SOCS with $K=24$ (\TSOCStwf~ms)
+is both faster and more accurate (Fig.~\ref{fig:speed}). For a scalar thin-mask model, classical
+physics acceleration therefore matches or beats a neural surrogate on CPU; a surrogate pays off when the
+reference model has no low-rank structure (rigorous 3D-mask or resist chemistry models, where DOINN reports
+85$\times$~\cite{yang2022doinn}) or when it replaces a whole decision pipeline, as in the next sections.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_speed.pdf}
+\caption{Speed--accuracy trade-off of the forward models (CPU, batch 256). The exact Abbe simulators are
+plotted at a nominal 0.02~nm.}
+\label{fig:speed}
+\end{figure}
+
+\subsection{Generalization to unseen layouts and conditions (RQ2)}
+Table~\ref{tab:ood} evaluates the F3 (contacts) and F5 (random) test clips. Trained only on gratings,
+line ends and bends (S2), the FNO's P95 error on these never-seen families rises from \FNOSOneFF~nm (S1)
+to \FNOSTwoFF~nm; the size-matched control S2c, trained on the same number of clips drawn from all
+families, reaches \FNOSTwocFF~nm. The gap between S2 and S2c is therefore caused by the unseen layout
+styles rather than by less data---the out-of-distribution penalty that random splits hide (U-Net:
+\UNetSOneFF{} / \UNetSTwocFF{} / \UNetSTwoFF~nm). For focus extrapolation (S3, trained with
+$|z|\le45$~nm), the FNO's P95 error at 90~nm is \FNOSThreePnfNinety~nm versus \FNOPnfNinety~nm when 90~nm
+was in the training range (U-Net: \UNetSThreePnfNinety{} vs. \UNetPnfNinety~nm), so the FiLM conditioning
+interpolates well but extrapolates poorly (Fig.~\ref{fig:accuracy}b).
+
+\begin{table}[t]
+\caption{Out-of-distribution test on families F3 + F5 ($|\Delta$EPE$|$, nm)}
+\label{tab:ood}
+\centering
+\input{generated/tab_ood}
+\end{table}
+
+\subsection{Control experiments}
+Table~\ref{tab:ablation} removes one component at a time. Process conditioning is essential: without it
+the network can only predict an average over focus and the P95 error rises to \FNONocond~nm (FNO) and
+\UNetNocond~nm (U-Net); appending the condition as an input channel instead of FiLM gives \UNetChannel~nm
+for the U-Net, worse than all three FiLM seeds. Predicting the printed pattern end to end instead of the
+aerial image followed by the analytic resist step degrades P95 to \FNOResist~nm (FNO) and \UNetResist~nm
+(U-Net), confirming the value of the physics-aware decomposition---which also makes every dose available
+from one prediction. The remaining variants are within the U-Net's seed-to-seed spread
+($\pm$\UNetSeedStd~nm) and should be read as ``no measurable effect'': removing the band-limit projection
+gives \FNONobl~nm (FNO) and \UNetNobl~nm (U-Net)---the networks learn the band limit from the data, and the
+projection's value is the guarantee that every output is a physically admissible image---and a
+contour-weighted loss gives \UNetContour~nm. With 10\%, 25\% and 50\% of the training clips the U-Net reaches
+\UNetFten, \UNetFtwf{} and \UNetFfifty~nm, about the same as with all clips, and its validation MSE is also
+unchanged: within our fixed training budget the U-Net is limited by optimization, not by data
+(Fig.~\ref{fig:ablation}).
+
+\begin{table}[t]
+\caption{Control experiments: P95 $|\Delta$EPE$|$ (nm) on S1 test clips}
+\label{tab:ablation}
+\centering
+\input{generated/tab_ablation}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{fig_ablation.pdf}
+\caption{Control experiments (each removes one added component) and data efficiency. Error bars:
+$\pm1$ standard deviation over three training seeds of the full model.}
+\label{fig:ablation}
+\end{figure*}
+
+\subsection{Process-window hotspot detection (RQ3)}
+The test sets contain \HSRate\% (S1) and \HSRateSTwo\% (S2) hotspots. Checking only nominal dose and focus,
+the common shortcut when simulation is expensive, misses \HSNomEscape\% of them (Table~\ref{tab:hotspot},
+Fig.~\ref{fig:hotspots}):
+most failures appear only at process-window corners. The FNO surrogate~+~rule detector, which evaluates the
+same topological rule on predicted images, reaches PR-AUC \HSFNOAP{} and misses \HSFNOEscape\% of hotspots
+at a \HSFNOFA\% false-alarm rate. The direct CNN classifier reaches PR-AUC \HSCNNAP; at the operating point
+chosen on validation data for 95\% recall it misses \HSCNNEscape\% at \HSCNNFA\% false alarms. The DRC-style
+rule (\HSDRCAP) and the feature-based logistic model (\HSLogitAP) are far weaker, because printability
+depends on two-dimensional proximity, not on a single minimum width or space. On the never-seen families
+(S2) the physics-structured detector keeps its accuracy (PR-AUC \HSFNOAPSTwo), whereas the black-box CNN
+collapses to \HSCNNAPSTwo---below even the DRC rule (\HSDRCAPSTwo)---and at its validation-chosen threshold
+misses \HSCNNEscapeSTwo\% of the hotspots. In cost, the CNN screens a clip in \HSCostCNN~ms,
+\HSSpeedCNN$\times$ faster than the batched simulator sweep (\HSCostSim~ms) and about \HSSpeedCNNNumpy$\times$
+faster than the NumPy reference sweep (\HSCostSimNumpy~ms). The surrogate~+~rule detector costs
+\HSCostSur~ms, dominated by the topology analysis that it shares with the simulator flow, so on our CPU it
+is no faster than the batched simulator itself; it pays off only where the reference simulation is
+expensive.
+
+\begin{table}[t]
+\caption{Hotspot detection on S1 (held-out clips) and S2 (unseen families)}
+\label{tab:hotspot}
+\centering
+\input{generated/tab_hotspot}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.9\textwidth]{fig_hotspots.pdf}
+\caption{Precision--recall curves of the hotspot detectors. Crosses: nominal-only simulation; dots:
+surrogate~+~rule operating point (score $\ge10$).}
+\label{fig:hotspots}
+\end{figure*}
+
+\subsection{Mask optimization (RQ4)}
+Table~\ref{tab:opc} and Fig.~\ref{fig:opc} report the sign-off results on 100 held-out targets (20 per
+family). Without correction the mean EPE is \OPCNoneEPE~nm and \OPCNoneDef\% of the clips have a
+process-window defect. The calibrated rule table (side bias \OPCRuleBias~nm, line-end extension
+\OPCRuleEnd~nm) only reaches \OPCRuleEPE~nm: at $k_1\approx0.3$ fixed rules cannot capture
+two-dimensional proximity, and any side bias on the 8~nm grid created bridges or vanishing lines on the
+calibration clips---the reason the industry moved to model-based OPC~\cite{cobb1998,wong2001}. ILT reduces
+the EPE to \OPCILTnomEPE~nm (nominal objective) and \OPCILTEPE~nm (process-window objective) and the
+PW-defect rate to \OPCILTnomDef\% and \OPCILTDef\%. In our setting, adding the dose/focus corners to the
+objective did not lower the defect rate or PV band further, cost some nominal fidelity, and nearly doubled
+the mask complexity (\OPCILTFrag{} vs. \OPCILTnomFrag{} mask fragments per clip, i.e. assist-like
+features that make the mask harder to write); the PV band of
+all corrected masks is larger than without OPC because the corrected features print at full size, which
+lengthens the contour that varies. The learned OPCNet reaches \OPCLearnedEPE~nm (\OPCLearnedDef\% PW
+defects) in a single forward pass of \OPCLearnedTime~ms, \OPCSpeedup$\times$ faster than PW-aware ILT
+(\OPCILTTime~s per clip). Using its output as the starting point of only 20 ILT iterations gives
+\OPCRefineEPE~nm---better nominal fidelity than the full 150-iteration PW-aware ILT it learned from---at \OPCRefineSpeedup$\times$
+less time, while its PW-defect rate (\OPCRefineDef\%) shows that the network, trained on only
+\OPCTrainClips{} ILT examples, has not fully learned the process-window behavior.
+
+\begin{table}[t]
+\caption{Mask optimization sign-off (Abbe): mean/P95 EPE (nm), PV band ($10^3$~nm$^2$), clips with PW defects, time per clip}
+\label{tab:opc}
+\centering
+\input{generated/tab_opc}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{fig_opc.pdf}
+\caption{Top: masks for a line-end clip with the printed contours at nominal (blue) and at dose 0.95 /
+60~nm defocus (orange); dotted: target. Bottom: mean EPE, PV band and PW-defect rate over 100 held-out
+targets; labels give the time per clip.}
+\label{fig:opc}
+\end{figure*}
+
+\subsection{Failure modes and corner cases}
+Fig.~\ref{fig:failures} shows the held-out records (clip and focus) with the largest contour disagreement
+(\GalleryHighFocus{} of the \GalleryN{} worst cases are at 60--90~nm defocus). Their $|\Delta$EPE$|$
+saturates at 80~nm, the limit of our $\pm40$~nm edge search: at these sites no contour lies within the
+search window and one model prints the site while the other does not---typically the side of an
+unresolved dense grating that prints as one merged block, or of a line end next to it, whose boundary
+moves by a few nanometers across the site. Such near-saturated sites ($|\Delta$EPE$|\ge70$~nm) are only
+\SatSitesPct\% of all edge sites and change the mean and P95 by at most \SatShift~nm, but they dominate the
+maximum; most lie in patterns that already fail lithographically (\GalleryHotspots{} of the \GalleryN{}
+worst records are process-window hotspot clips). The large errors that do affect the statistics come from
+\emph{topological marginality}: the simulated pattern is close to a topology change---a near-bridge, a
+near-pinch, or a feature at the edge of printing---so a small intensity error adds or removes a printed
+component and moves a contour by tens of nanometers. To quantify this we define the topology margin of a
+record as the smallest relative dose change that alters the simulator's printed component count. Records
+whose topology changes within $\pm1.5\%$ dose have a median worst-site error of \MarginLowMedian~nm, and
+\MarginLowFrac\% of them exceed 10~nm, versus \MarginHighMedian~nm and \MarginHighFrac\% for records with a
+margin above 10\%; records with a margin of at most 6\% are \MarginShareAll\% of the data but
+\MarginShareWorst\% of the records with errors above 10~nm. These are exactly the marginal patterns that
+matter for yield, which motivates (i) routing records with a small predicted margin back to the simulator
+and (ii) the physics-structured hotspot flow, which errs on the side of flagging. Other corner cases are
+the unseen layout families (S2), extrapolated focus (S3), and features below the resolution limit, which
+both the simulator and the surrogates correctly fail to print.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{fig_failures.pdf}
+\caption{Failure gallery: the six held-out clips with the largest $|\Delta$EPE$|$ for the FNO. Top:
+simulator (solid) vs. FNO (dashed) contours. Bottom: aerial-image error with the simulated contour.}
+\label{fig:failures}
+\end{figure*}
+
+% =====================================================================================================
+\section{Engineering Impact}
+% =====================================================================================================
+Table~\ref{tab:impact} converts the measured per-clip costs into desktop-hours (wall-clock hours on our
+8-thread desktop CPU) for one $100$~mm$^2$ layer (\ImpClips{} clips of 1.024~$\mu$m, three focus
+conditions; dose is analytic). Imaging for process-window verification needs \ImpNumpyH{} desktop-hours with
+the NumPy reference, \ImpAbbeH{} with the batched band-limited simulator and \ImpFNOH{} with the FNO
+surrogate. A CNN screen of the full layer takes \ImpCNNH{} desktop-hours, and screening followed by a full
+simulated check of only the \ImpScreenFlag\% flagged clips costs \ImpScreenH{} instead of \ImpFullH{}
+desktop-hours, at \ImpScreenEsc{} escapes per 10{,}000 clips. For yield, the nominal-only shortcut lets
+\HSNomEscape\% of the hotspots escape; the physics-structured detector lowers this to \HSFNOEscape\%. For
+mask synthesis, one-shot learned OPC would take \ImpLearnedH{} desktop-hours per layer instead of
+\ImpILTH{} for PW-aware ILT---days instead of months on a single machine. These are first-order
+estimates under explicit assumptions (single desktop CPU, no GPU, unique clips not deduplicated); the
+\emph{ratios}, not the absolute hours, are the transferable result.
+
+\begin{table}[t]
+\caption{Compute per 100~mm$^2$ layer: wall-clock hours on one 8-thread desktop CPU, from measured per-clip costs}
+\label{tab:impact}
+\centering
+\input{generated/tab_impact}
+\end{table}
+
+% =====================================================================================================
+\section{Limitations and Future Work}
+% =====================================================================================================
+The simulator is scalar and thin-mask (no polarization or 3D-mask effects, which are significant at
+$\mathrm{NA}=1.35$), the resist is a diffused constant-threshold model without chemistry or stochastics,
+the source is an idealized conventional illumination, and the clips are 1~$\mu$m periodic tiles rather
+than full-chip layouts. The surrogates therefore reproduce \emph{this} simulator; deployment would retrain
+the same pipeline on a rigorous simulator or on calibrated wafer data. Timings are CPU-only on one
+desktop; GPU inference would favor the networks and the batched simulator alike. Future work includes
+uncertainty estimates that route marginal clips back to simulation, training on rigorous EMF/resist data
+where neural surrogates have a larger speed advantage, larger OPCNet training sets with litho-guided
+fine-tuning~\cite{jiang2020neuralilt}, and source--mask co-optimization.
+
+% =====================================================================================================
+\section{Conclusion}
+% =====================================================================================================
+We built and validated a physics-based lithography simulator, generated a \NClips-clip process-window
+dataset, and trained neural surrogates that predict printed contours within \FNOPnf~nm (P95) of the
+simulator across the focus range. A band-limit analysis made both the simulator and the surrogates exact
+on a $32\times32$ grid. The surrogates are fast relative to a textbook simulator but not relative to
+optimized physics, which is the most important practical lesson of the study; their real value appeared at
+the decision level: a physics-structured hotspot screen that misses \HSFNOEscape\% of process-window
+hotspots (versus \HSNomEscape\% for a nominal-only check) and keeps working on unseen layout families, and
+one-shot mask correction \OPCSpeedup$\times$ faster than process-window-aware inverse lithography, at a
+lower quality that a short ILT refinement recovers at nominal conditions. The
+main failure mode---marginal features at topology transitions and unseen layout styles---defines where a
+deployed system must fall back to simulation.
+
+% =====================================================================================================
+\section*{Acknowledgment}
+% =====================================================================================================
+This work was completed for ECE~8803-AI4 (AI for Semiconductor Process Technology and Digital Twins) at the
+Georgia Institute of Technology. All data were generated by the simulator described here; code, data
+generator, trained models, Jupyter walkthrough and Gradio demo are provided in the project repository.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
