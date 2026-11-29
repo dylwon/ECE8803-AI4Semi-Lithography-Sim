@@ -27,7 +27,7 @@ Atlanta, GA, USA}
 \IEEEauthorblockA{\textit{School of Electrical and Computer Engineering} \\
 \textit{Georgia Institute of Technology}\\
 Atlanta, GA, USA}
-\and
+\and[\hfill\mbox{}\par\mbox{}\hfill]
 \IEEEauthorblockN{Pruthav Patel}
 \IEEEauthorblockA{\textit{School of Electrical and Computer Engineering} \\
 \textit{Georgia Institute of Technology}\\
@@ -490,23 +490,18 @@ interpolates well but extrapolates poorly (Fig.~\ref{fig:accuracy}b).
 \end{table}
 
 \subsection{Control experiments}
-Table~\ref{tab:ablation} removes one component at a time. Process conditioning is essential: without it
-the network can only predict an average over focus and the P95 error rises to \FNONocond~nm (FNO) and
-\UNetNocond~nm (U-Net); appending the condition as an input channel instead of FiLM gives \UNetChannel~nm
-for the U-Net, worse than all three FiLM seeds. Predicting the printed pattern end to end instead of the
-aerial image followed by the analytic resist step degrades P95 to \FNOResist~nm (FNO) and \UNetResist~nm
-(U-Net), confirming the value of the physics-aware decomposition---which also makes every dose available
-from one prediction. The remaining variants are within the U-Net's seed-to-seed spread
-($\pm$\UNetSeedStd~nm) and should be read as ``no measurable effect'': removing the band-limit projection
-gives \FNONobl~nm (FNO) and \UNetNobl~nm (U-Net)---the networks learn the band limit from the data, and the
-projection's value is the guarantee that every output is a physically admissible image---and a
-contour-weighted loss gives \UNetContour~nm. With 10\%, 25\% and 50\% of the training clips the U-Net reaches
-\UNetFten, \UNetFtwf{} and \UNetFfifty~nm, about the same as with all clips, and its validation MSE is also
-unchanged: within our fixed training budget the U-Net is limited by optimization, not by data
-(Fig.~\ref{fig:ablation}).
+Table~\ref{tab:ablation} and Fig.~\ref{fig:ablation} summarize the effects of individual model components and training-set size.
+
+\emph{Focus conditioning.} Without focus conditioning, the networks must approximate an average response across the training focus range. The resulting P95 contour errors increase to \FNONocond~nm for the FNO and \UNetNocond~nm for the U-Net. Replacing FiLM with an additional input channel yields a P95 error of \UNetChannel~nm for the U-Net, exceeding the errors obtained with all three FiLM training seeds. These results demonstrate the importance of explicitly conditioning the surrogate on focus and support the use of FiLM in the U-Net.
+
+\emph{Physics-based resist modeling.} Direct prediction of the printed pattern, rather than prediction of the aerial image followed by the analytic resist model, increases the P95 error to \FNOResist~nm for the FNO and \UNetResist~nm for the U-Net. Retaining the separation between optical imaging and resist development improves contour accuracy and allows multiple dose conditions to be evaluated from a single aerial-image prediction.
+
+\emph{Band-limit projection and loss function.} Removing the band-limit projection yields P95 errors of \FNONobl~nm and \UNetNobl~nm for the FNO and U-Net, respectively. A contour-weighted loss yields \UNetContour~nm for the U-Net. These changes are comparable to the seed-to-seed variability of the U-Net ($\pm\UNetSeedStd~nm$), indicating no clear improvement or degradation at the resolution of this comparison. The limited effect of removing the projection suggests that the networks can learn the optical bandwidth from the training data. Nevertheless, the projection explicitly enforces the physical frequency cutoff of the aerial image.
+
+\emph{Training-data efficiency.} Using 10\%, 25\%, and 50\% of the training clips, the U-Net achieves P95 errors of \UNetFten, \UNetFtwf, and \UNetFfifty~nm, respectively, comparable to those obtained with the full training set. Validation MSE also remains approximately unchanged. Under the fixed training budget, increasing the number of training clips therefore provides little measurable benefit. This suggests that optimization, rather than data availability alone, may limit the U-Net's performance.
 
 \begin{table}[t]
-\caption{Control experiments: P95 $|\Delta$EPE$|$ (nm) on S1 test clips}
+\caption{Control experiments on S1 test clips: 95th-percentile absolute contour error (nm)}
 \label{tab:ablation}
 \centering
 \input{generated/tab_ablation}
@@ -515,32 +510,21 @@ unchanged: within our fixed training budget the U-Net is limited by optimization
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.95\textwidth]{fig_ablation.pdf}
-\caption{Control experiments (each removes one added component) and data efficiency. Error bars:
-$\pm1$ standard deviation over three training seeds of the full model.}
+\caption{Effects of model-component ablations and training-set size on surrogate accuracy. Error bars indicate one standard deviation across three training seeds of the full model.}
 \label{fig:ablation}
 \end{figure*}
 
 \subsection{Process-window hotspot detection (RQ3)}
-The test sets contain \HSRate\% (S1) and \HSRateSTwo\% (S2) hotspots. Checking only nominal dose and focus,
-the common shortcut when simulation is expensive, misses \HSNomEscape\% of them (Table~\ref{tab:hotspot},
-Fig.~\ref{fig:hotspots}):
-most failures appear only at process-window corners. The FNO surrogate~+~rule detector, which evaluates the
-same topological rule on predicted images, reaches PR-AUC \HSFNOAP{} and misses \HSFNOEscape\% of hotspots
-at a \HSFNOFA\% false-alarm rate. The direct CNN classifier reaches PR-AUC \HSCNNAP; at the operating point
-chosen on validation data for 95\% recall it misses \HSCNNEscape\% at \HSCNNFA\% false alarms. The DRC-style
-rule (\HSDRCAP) and the feature-based logistic model (\HSLogitAP) are far weaker, because printability
-depends on two-dimensional proximity, not on a single minimum width or space. On the never-seen families
-(S2) the physics-structured detector keeps its accuracy (PR-AUC \HSFNOAPSTwo), whereas the black-box CNN
-collapses to \HSCNNAPSTwo---below even the DRC rule (\HSDRCAPSTwo)---and at its validation-chosen threshold
-misses \HSCNNEscapeSTwo\% of the hotspots. In cost, the CNN screens a clip in \HSCostCNN~ms,
-\HSSpeedCNN$\times$ faster than the batched simulator sweep (\HSCostSim~ms) and about \HSSpeedCNNNumpy$\times$
-faster than the NumPy reference sweep (\HSCostSimNumpy~ms). The surrogate~+~rule detector costs
-\HSCostSur~ms, dominated by the topology analysis that it shares with the simulator flow, so on our CPU it
-is no faster than the batched simulator itself; it pays off only where the reference simulation is
-expensive.
+Hotspots account for \HSRate\% of the S1 test set and \HSRateSTwo\% of the S2 test set. Detection performance is summarized in Table~\ref{tab:hotspot} and Fig.~\ref{fig:hotspots}.
+
+\emph{Detection accuracy.} Simulation at nominal dose and focus alone misses \HSNomEscape\% of the process-window hotspots, demonstrating the importance of evaluating non-nominal conditions. On S1, the FNO surrogate combined with the topological detection rule achieves a precision--recall area under the curve (PR-AUC) of \HSFNOAP, with a hotspot escape rate of \HSFNOEscape\% and a false-alarm rate of \HSFNOFA\%. The direct CNN classifier achieves a PR-AUC of \HSCNNAP. At the threshold selected to achieve 95\% recall on the validation set, its test-set escape and false-alarm rates are \HSCNNEscape\% and \HSCNNFA\%, respectively. The DRC-style rule and feature-based logistic regression achieve lower PR-AUC values of \HSDRCAP{} and \HSLogitAP, respectively. Their weaker performance is consistent with the dependence of printability on two-dimensional optical proximity effects that are not fully captured by simple geometric features.
+
+\emph{Generalization to unseen layouts.} On layout families excluded from training (S2), the physics-structured detector achieves a PR-AUC of \HSFNOAPSTwo, whereas the direct CNN decreases to \HSCNNAPSTwo, below even the DRC-style rule (\HSDRCAPSTwo). At its validation-selected threshold, the CNN misses \HSCNNEscapeSTwo\% of S2 hotspots. These results suggest that combining predicted aerial images with explicit topological rules improves generalization relative to direct classification in the evaluated setting.
+
+\emph{Computational cost.} The direct CNN requires \HSCostCNN~ms per clip, providing speedups of \HSSpeedCNN$\times$ and approximately \HSSpeedCNNNumpy$\times$ relative to the batched simulator sweep (\HSCostSim~ms) and the NumPy reference sweep (\HSCostSimNumpy~ms), respectively. The surrogate combined with the topological rule requires \HSCostSur~ms per clip. Its runtime is dominated by topology analysis, which is also required by the simulator-based workflow. The physics-structured detector is therefore no faster than batched simulation on the tested CPU, although a surrogate trained on a more expensive imaging model could offer a greater advantage.
 
 \begin{table}[t]
-\caption{Hotspot detection on S1 (held-out clips) and S2 (unseen families)}
+\caption{Hotspot detection performance on held-out clips (S1) and unseen layout families (S2)}
 \label{tab:hotspot}
 \centering
 \input{generated/tab_hotspot}
@@ -549,33 +533,21 @@ expensive.
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.9\textwidth]{fig_hotspots.pdf}
-\caption{Precision--recall curves of the hotspot detectors. Crosses: nominal-only simulation; dots:
-surrogate~+~rule operating point (score $\ge10$).}
+\caption{Precision--recall curves for the hotspot detectors. Crosses indicate nominal-only simulation, and dots indicate the operating point of the surrogate-based topological detector (score $\ge10$).}
 \label{fig:hotspots}
 \end{figure*}
 
 \subsection{Mask optimization (RQ4)}
-Table~\ref{tab:opc} and Fig.~\ref{fig:opc} report the sign-off results on 100 held-out targets (20 per
-family). Without correction the mean EPE is \OPCNoneEPE~nm and \OPCNoneDef\% of the clips have a
-process-window defect. The calibrated rule table (side bias \OPCRuleBias~nm, line-end extension
-\OPCRuleEnd~nm) only reaches \OPCRuleEPE~nm: at $k_1\approx0.3$ fixed rules cannot capture
-two-dimensional proximity, and any side bias on the 8~nm grid created bridges or vanishing lines on the
-calibration clips---the reason the industry moved to model-based OPC~\cite{cobb1998,wong2001}. ILT reduces
-the EPE to \OPCILTnomEPE~nm (nominal objective) and \OPCILTEPE~nm (process-window objective) and the
-PW-defect rate to \OPCILTnomDef\% and \OPCILTDef\%. In our setting, adding the dose/focus corners to the
-objective did not lower the defect rate or PV band further, cost some nominal fidelity, and nearly doubled
-the mask complexity (\OPCILTFrag{} vs. \OPCILTnomFrag{} mask fragments per clip, i.e. assist-like
-features that make the mask harder to write); the PV band of
-all corrected masks is larger than without OPC because the corrected features print at full size, which
-lengthens the contour that varies. The learned OPCNet reaches \OPCLearnedEPE~nm (\OPCLearnedDef\% PW
-defects) in a single forward pass of \OPCLearnedTime~ms, \OPCSpeedup$\times$ faster than PW-aware ILT
-(\OPCILTTime~s per clip). Using its output as the starting point of only 20 ILT iterations gives
-\OPCRefineEPE~nm---better nominal fidelity than the full 150-iteration PW-aware ILT it learned from---at \OPCRefineSpeedup$\times$
-less time, while its PW-defect rate (\OPCRefineDef\%) shows that the network, trained on only
-\OPCTrainClips{} ILT examples, has not fully learned the process-window behavior.
+Table~\ref{tab:opc} and Fig.~\ref{fig:opc} compare mask quality and runtime for 100 held-out targets (20 per family), evaluated using the full Abbe simulator.
+
+\emph{Uncorrected masks and rule-based OPC.} Without correction, the mean EPE is \OPCNoneEPE~nm, and \OPCNoneDef\% of the clips exhibit a PW defect. The calibrated rule-based method, with a side bias of \OPCRuleBias~nm and a line-end extension of \OPCRuleEnd~nm, yields a mean EPE of \OPCRuleEPE~nm. At $k_1\approx0.3$, fixed geometric corrections cannot adequately represent two-dimensional proximity effects. In the calibration clips, applying nonzero side biases on the 8~nm grid introduced bridges or missing lines. This limitation illustrates the motivation for model-based OPC~\cite{cobb1998,wong2001}.
+
+\emph{Inverse lithography.} Nominal-only ILT and PW-aware ILT reduce the mean EPE to \OPCILTnomEPE~nm and \OPCILTEPE~nm, respectively, with corresponding PW-defect rates of \OPCILTnomDef\% and \OPCILTDef\%. Including dose and focus extremes in the optimization objective does not further reduce the PW-defect rate or PV band in this experiment. It also reduces nominal fidelity and nearly doubles the number of mask fragments, from \OPCILTnomFrag{} to \OPCILTFrag{} per clip, potentially increasing mask-writing complexity. All corrected masks have a larger PV band than the uncorrected masks. This is consistent with the restoration of features to their intended size, which increases the total contour length subject to process variation. The PV band should therefore be interpreted alongside EPE and the PW-defect rate rather than in isolation.
+
+\emph{Learned OPC and refinement.} OPCNet achieves a mean EPE of \OPCLearnedEPE~nm and a PW-defect rate of \OPCLearnedDef\% using a single forward pass of \OPCLearnedTime~ms. This corresponds to a \OPCSpeedup$\times$ speedup over PW-aware ILT (\OPCILTTime~s per clip). Initializing ILT with the predicted mask and performing only 20 refinement iterations reduces the mean EPE to \OPCRefineEPE~nm, outperforming the full 150-iteration PW-aware ILT in nominal fidelity while providing a \OPCRefineSpeedup$\times$ speedup. However, the refined masks retain a PW-defect rate of \OPCRefineDef\%. With only \OPCTrainClips{} ILT-generated training examples, the learned workflow does not fully reproduce the desired process-window behavior. The results support learned OPC as a rapid mask initializer, while highlighting the need for independent process-window verification.
 
 \begin{table}[t]
-\caption{Mask optimization sign-off (Abbe): mean/P95 EPE (nm), PV band ($10^3$~nm$^2$), clips with PW defects, time per clip}
+\caption{Mask optimization evaluated with the full Abbe simulator: mean and P95 EPE (nm), PV band ($10^3$~nm$^2$), PW-defect rate, and runtime per clip}
 \label{tab:opc}
 \centering
 \input{generated/tab_opc}
@@ -584,61 +556,43 @@ less time, while its PW-defect rate (\OPCRefineDef\%) shows that the network, tr
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.95\textwidth]{fig_opc.pdf}
-\caption{Top: masks for a line-end clip with the printed contours at nominal (blue) and at dose 0.95 /
-60~nm defocus (orange); dotted: target. Bottom: mean EPE, PV band and PW-defect rate over 100 held-out
-targets; labels give the time per clip.}
+\caption{Top: masks for a representative line-end clip, with printed contours at nominal conditions (blue) and at a relative dose of 0.95 and 60~nm defocus (orange). Dotted lines indicate the target. Bottom: mean EPE, PV band, and PW-defect rate across 100 held-out targets, with runtime per clip indicated.}
 \label{fig:opc}
 \end{figure*}
 
 \subsection{Failure modes and corner cases}
-Fig.~\ref{fig:failures} shows the held-out records (clip and focus) with the largest contour disagreement
-(\GalleryHighFocus{} of the \GalleryN{} worst cases are at 60--90~nm defocus). Their $|\Delta$EPE$|$
-saturates at 80~nm, the limit of our $\pm40$~nm edge search: at these sites no contour lies within the
-search window and one model prints the site while the other does not---typically the side of an
-unresolved dense grating that prints as one merged block, or of a line end next to it, whose boundary
-moves by a few nanometers across the site. Such near-saturated sites ($|\Delta$EPE$|\ge70$~nm) are only
-\SatSitesPct\% of all edge sites and change the mean and P95 by at most \SatShift~nm, but they dominate the
-maximum; most lie in patterns that already fail lithographically (\GalleryHotspots{} of the \GalleryN{}
-worst records are process-window hotspot clips). The large errors that do affect the statistics come from
-\emph{topological marginality}: the simulated pattern is close to a topology change---a near-bridge, a
-near-pinch, or a feature at the edge of printing---so a small intensity error adds or removes a printed
-component and moves a contour by tens of nanometers. To quantify this we define the topology margin of a
-record as the smallest relative dose change that alters the simulator's printed component count. Records
-whose topology changes within $\pm1.5\%$ dose have a median worst-site error of \MarginLowMedian~nm, and
-\MarginLowFrac\% of them exceed 10~nm, versus \MarginHighMedian~nm and \MarginHighFrac\% for records with a
-margin above 10\%; records with a margin of at most 6\% are \MarginShareAll\% of the data but
-\MarginShareWorst\% of the records with errors above 10~nm. These are exactly the marginal patterns that
-matter for yield, which motivates (i) routing records with a small predicted margin back to the simulator
-and (ii) the physics-structured hotspot flow, which errs on the side of flagging. Other corner cases are
-the unseen layout families (S2), extrapolated focus (S3), and features below the resolution limit, which
-both the simulator and the surrogates correctly fail to print.
+Fig.~\ref{fig:failures} presents the held-out clip--focus records with the largest contour disagreements. Of the \GalleryN{} worst cases, \GalleryHighFocus{} occur at defocus values of 60--90~nm, and \GalleryHotspots{} correspond to process-window hotspot clips.
+
+\emph{Edge-search saturation.} The absolute contour disagreement can reach 80~nm because the signed EPE search is limited to $\pm40$~nm for each model. When one model prints an edge that the other fails to resolve within the search window, the resulting disagreement can be dominated by this limit. Typical examples include dense gratings that merge into a single printed region and neighboring line ends whose contours shift across an evaluation site. Near-saturated errors ($|\Delta\mathrm{EPE}|\ge70$~nm) account for only \SatSitesPct\% of all edge sites. They affect the mean and P95 by at most \SatShift~nm, but dominate the maximum error. Thus, the maximum should not be interpreted as a directly measured contour displacement in these cases.
+
+\emph{Topological sensitivity.} Near a bridge, pinch, or missing-feature transition, a small aerial-image error can change the connectivity of the printed pattern and produce a large contour disagreement. To quantify this sensitivity, we define the \emph{topology margin} of a clip--focus record as the smallest relative dose change that alters the number of printed components predicted by the simulator.
+
+Records with a topology change within $\pm1.5\%$ dose have a median worst-site error of \MarginLowMedian~nm, with \MarginLowFrac\% exceeding 10~nm. For records with topology margins above 10\%, these values decrease to \MarginHighMedian~nm and \MarginHighFrac\%, respectively. Records with margins of at most 6\% constitute \MarginShareAll\% of the data but account for \MarginShareWorst\% of records with errors above 10~nm. These results identify topologically marginal layouts as a particularly important class of surrogate failure cases.
+
+\emph{Implications for deployment.} A potential hybrid workflow would route layouts with small predicted topology margins to the full simulator and use physics-structured hotspot detection for initial screening. Other cases requiring particular attention include unseen layout families (S2) and focus values outside the training range (S3). Features below the optical resolution limit may also fail to print, although such failures are expected physical behavior when reproduced by both the surrogate and the reference simulator.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.95\textwidth]{fig_failures.pdf}
-\caption{Failure gallery: the six held-out clips with the largest $|\Delta$EPE$|$ for the FNO. Top:
-simulator (solid) vs. FNO (dashed) contours. Bottom: aerial-image error with the simulated contour.}
+\caption{Six held-out cases with the largest FNO contour disagreements (absolute EPE difference). Top: reference simulator (solid) and FNO (dashed) contours. Bottom: aerial-image prediction error with the reference contour overlaid.}
 \label{fig:failures}
 \end{figure*}
 
 % =====================================================================================================
 \section{Engineering Impact}
 % =====================================================================================================
-Table~\ref{tab:impact} converts the measured per-clip costs into desktop-hours (wall-clock hours on our
-8-thread desktop CPU) for one $100$~mm$^2$ layer (\ImpClips{} clips of 1.024~$\mu$m, three focus
-conditions; dose is analytic). Imaging for process-window verification needs \ImpNumpyH{} desktop-hours with
-the NumPy reference, \ImpAbbeH{} with the batched band-limited simulator and \ImpFNOH{} with the FNO
-surrogate. A CNN screen of the full layer takes \ImpCNNH{} desktop-hours, and screening followed by a full
-simulated check of only the \ImpScreenFlag\% flagged clips costs \ImpScreenH{} instead of \ImpFullH{}
-desktop-hours, at \ImpScreenEsc{} escapes per 10{,}000 clips. For yield, the nominal-only shortcut lets
-\HSNomEscape\% of the hotspots escape; the physics-structured detector lowers this to \HSFNOEscape\%. For
-mask synthesis, one-shot learned OPC would take \ImpLearnedH{} desktop-hours per layer instead of
-\ImpILTH{} for PW-aware ILT---days instead of months on a single machine. These are first-order
-estimates under explicit assumptions (single desktop CPU, no GPU, unique clips not deduplicated); the
-\emph{ratios}, not the absolute hours, are the transferable result.
+Table~\ref{tab:impact} extrapolates measured per-clip runtimes to a representative $100~\mathrm{mm}^2$ layer containing \ImpClips{} clips of side length $1.024~\mu$m. Three focus conditions are evaluated, with dose applied analytically. Costs are wall-clock hours on the benchmark 8-thread desktop CPU.
+
+\emph{Process-window verification.} The estimated imaging cost per layer is \ImpNumpyH{} hours for the NumPy reference implementation, \ImpAbbeH{} hours for the batched band-limited simulator, and \ImpFNOH{} hours for the FNO. These estimates reinforce the importance of comparing neural surrogates with optimized physics-based methods rather than only with straightforward reference implementations.
+
+\emph{Hotspot screening.} The direct CNN can screen the entire layer in an estimated \ImpCNNH{} hours. A two-stage workflow, in which only the \ImpScreenFlag\% of clips flagged by the CNN undergo full simulation, reduces the estimated cost from \ImpFullH{} to \ImpScreenH{} hours. However, this reduction comes at the cost of \ImpScreenEsc{} escaped hotspots per 10{,}000 clips. Separately, the physics-structured detector reduces the hotspot escape rate from \HSNomEscape\% for nominal-only verification to \HSFNOEscape\% in the evaluated comparison. Together, these results illustrate the trade-off between screening cost and the risk of undetected lithographic defects.
+
+\emph{Mask synthesis.} One-shot learned OPC reduces the projected computational cost from \ImpILTH{} hours for PW-aware ILT to \ImpLearnedH{} hours per layer. This runtime reduction must be weighed against differences in mask quality and PW-defect rates.
+
+These projections assume a single desktop CPU, no GPU acceleration, and no deduplication of layout clips. They are first-order estimates rather than measured full-chip runtimes or manufacturing-yield predictions. The relative costs are more informative than the absolute runtimes under these assumptions, but may change with different hardware, layout distributions, or imaging models.
 
 \begin{table}[t]
-\caption{Compute per 100~mm$^2$ layer: wall-clock hours on one 8-thread desktop CPU, from measured per-clip costs}
+\caption{Estimated wall-clock computation time (hours) for a $100~\mathrm{mm}^2$ layer on an 8-thread desktop CPU, extrapolated from measured per-clip runtimes}
 \label{tab:impact}
 \centering
 \input{generated/tab_impact}
@@ -647,37 +601,25 @@ estimates under explicit assumptions (single desktop CPU, no GPU, unique clips n
 % =====================================================================================================
 \section{Limitations and Future Work}
 % =====================================================================================================
-The simulator is scalar and thin-mask (no polarization or 3D-mask effects, which are significant at
-$\mathrm{NA}=1.35$), the resist is a diffused constant-threshold model without chemistry or stochastics,
-the source is an idealized conventional illumination, and the clips are 1~$\mu$m periodic tiles rather
-than full-chip layouts. The surrogates therefore reproduce \emph{this} simulator; deployment would retrain
-the same pipeline on a rigorous simulator or on calibrated wafer data. Timings are CPU-only on one
-desktop; GPU inference would favor the networks and the batched simulator alike. Future work includes
-uncertainty estimates that route marginal clips back to simulation, training on rigorous EMF/resist data
-where neural surrogates have a larger speed advantage, larger OPCNet training sets with litho-guided
-fine-tuning~\cite{jiang2020neuralilt}, and source--mask co-optimization.
+\emph{Physical modeling.} The reference simulator uses scalar thin-mask imaging and excludes polarization and three-dimensional mask effects, which can be significant at $\mathrm{NA}=1.35$. The resist model approximates acid diffusion and development using a Gaussian blur and a constant threshold, without explicit chemical or stochastic effects. Illumination is also represented by an idealized conventional source. Accordingly, the trained surrogates reproduce the behavior of the modeled process rather than a fully calibrated manufacturing process.
+
+\emph{Dataset and computational scope.} The dataset consists of approximately $1~\mu$m periodic layout clips rather than full-chip layouts. Generalization to realistic layout distributions therefore requires further evaluation. In addition, all runtime comparisons were conducted on a single desktop CPU. GPU acceleration could benefit both the neural networks and the batched physics simulator; its effect on their relative performance remains unmeasured.
+
+\emph{Future work.} Future evaluation should retrain the pipeline on rigorous electromagnetic and resist simulations or calibrated wafer measurements. Uncertainty estimation could support a hybrid verification workflow that routes topologically marginal layouts and unfamiliar patterns to the reference simulator. For mask optimization, larger ILT-generated training datasets and lithography-guided fine-tuning~\cite{jiang2020neuralilt} may improve the process-window performance of OPCNet. Source--mask co-optimization is another potential extension of the framework.
 
 % =====================================================================================================
 \section{Conclusion}
 % =====================================================================================================
-We built and validated a physics-based lithography simulator, generated a \NClips-clip process-window
-dataset, and trained neural surrogates that predict printed contours within \FNOPnf~nm (P95) of the
-simulator across the focus range. A band-limit analysis made both the simulator and the surrogates exact
-on a $32\times32$ grid. The surrogates are fast relative to a textbook simulator but not relative to
-optimized physics, which is the most important practical lesson of the study; their real value appeared at
-the decision level: a physics-structured hotspot screen that misses \HSFNOEscape\% of process-window
-hotspots (versus \HSNomEscape\% for a nominal-only check) and keeps working on unseen layout families, and
-one-shot mask correction \OPCSpeedup$\times$ faster than process-window-aware inverse lithography, at a
-lower quality that a short ILT refinement recovers at nominal conditions. The
-main failure mode---marginal features at topology transitions and unseen layout styles---defines where a
-deployed system must fall back to simulation.
+We developed a physics-based lithography simulator, generated a process-window dataset containing \NClips{} layout clips, and evaluated neural surrogates for aerial-image prediction, hotspot detection, and mask optimization. The optical bandwidth analysis established that the modeled aerial image can be represented without information loss on a $32\times32$ grid. Using this representation, the focus-conditioned FNO achieves a 95th-percentile contour disagreement of \FNOPnf~nm relative to the reference simulator across the evaluated process conditions.
+
+Although neural surrogates substantially accelerate imaging relative to the NumPy reference implementation, optimized physics-based simulation remains competitive on the tested CPU. The benefits of learning are more apparent at the engineering decision level. Physics-structured hotspot detection reduces the escape rate from \HSNomEscape\% for nominal-only verification to \HSFNOEscape\% while maintaining detection performance on unseen layout families. Learned OPC achieves a \OPCSpeedup$\times$ speedup over PW-aware ILT, and a short refinement stage improves nominal contour fidelity, although process-window defects remain a limitation.
+
+Overall, the results support a complementary role for machine learning and physical simulation in computational lithography. Neural models can provide rapid screening and mask initialization, while reference simulation remains important for process-window sign-off, unfamiliar layouts, and patterns near topological transitions.
 
 % =====================================================================================================
 \section*{Acknowledgment}
 % =====================================================================================================
-This work was completed for ECE~8803-AI4 (AI for Semiconductor Process Technology and Digital Twins) at the
-Georgia Institute of Technology. All data were generated by the simulator described here; code, data
-generator, trained models, Jupyter walkthrough and Gradio demo are provided in the project repository.
+This work was conducted as part of ECE~8803-AI4 (AI for Semiconductor Process Technology and Digital Twins) at the Georgia Institute of Technology. All data were generated using the simulator described in this study. The project repository provides the simulation code, data generator, trained models, Jupyter walkthrough, and interactive Gradio demonstration.
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}
