@@ -327,68 +327,72 @@ component (Table~\ref{tab:design}).
 \label{tab:design}
 \centering
 \footnotesize
-\begin{tabular}{p{1.25cm}p{1.95cm}p{1.95cm}p{1.95cm}}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{p{1.25cm}p{2.0cm}p{2.0cm}p{2.0cm}}
 \hline
- & Task A (image) & Task B (hotspot) & Task C (OPC) \\
+ & \raggedright Task A (image) & \raggedright Task B (hotspot) & \raggedright Task C (OPC) \tabularnewline
 \hline
-Engineering reference & SOCS $K{=}8,24$ & DRC rule (min width, space, area) & Rule table (bias, line-end extension) \\
-Simple model & B1: 4-parameter Gaussian; B2: 4-layer CNN & Logistic regression on 8 layout features & --- \\
-Proposed & FNO/U-Net + FiLM + band-limit projection & CNN classifier; surrogate + rule & PW-aware ILT; learned OPC (+refine) \\
-Control & no / input-channel conditioning, no projection, end-to-end resist & nominal-only simulation & nominal-only ILT \\
+\raggedright Engineering reference & \raggedright SOCS $K{=}8,24$ & \raggedright DRC rule (min width, space, area) & \raggedright Rule table (bias, line-end extension) \tabularnewline
+\raggedright Simple model & \raggedright B1: 4-parameter Gaussian; B2: 4-layer CNN & \raggedright Logistic regression on 8 layout features & \raggedright --- \tabularnewline
+\raggedright Proposed & \raggedright FNO/U-Net + FiLM + band-limit projection & \raggedright CNN classifier; surrogate + rule & \raggedright PW-aware ILT; learned OPC (+refine) \tabularnewline
+\raggedright Control & \raggedright no / input-channel conditioning, no projection, end-to-end resist & \raggedright nominal-only simulation & \raggedright nominal-only ILT \tabularnewline
 \hline
 \end{tabular}
 \end{table}
 
 \subsection{Forward surrogates (Task A)}
-The input is the $32\times32$ band-limited mask; the output is the $32\times32$ aerial image at
-defocus $|z|$, conditioned through $c=|z|/90$~nm. In the U-Net (three down-sampling levels, 16 base
-channels, circular padding to respect the tiled clip) and the FNO (four spectral layers, width 16, 16
-retained modes per axis, which covers the entire 14.3-cycle output band), each block is modulated by FiLM,
+Each surrogate maps the $32\times32$ band-limited mask to the $32\times32$ aerial image at defocus $|z|$,
+conditioned on $c=|z|/90$~nm. The U-Net has three down-sampling levels and 16 base channels with circular
+padding to respect the tiled clip. The FNO has four spectral layers of width 16 and keeps 16 modes per axis.
+This covers the entire 14.3-cycle output band. FiLM modulates every block in both networks as
 $\mathbf{h}\leftarrow\mathbf{h}\odot(1+\gamma(c))+\beta(c)$~\cite{perez2018film}. An FNO layer computes
 \begin{equation}
 v_{l+1}=\mathrm{GELU}\!\left(\mathrm{FiLM}_l\!\left(W_lv_l+\mathcal{F}^{-1}\{R_l\cdot\mathcal{F}v_l\}\right)\right)
 \label{eq:fno}
 \end{equation}
-with learned complex weights $R_l$ on the retained modes~\cite{li2021fno}. The final \emph{band-limit
-projection} $\Pi_B$ zeroes all output frequencies above $2\mathrm{NA}/\lambda$, removing error that no
-aerial image can contain. Training uses exact dihedral (D4) augmentation (the source and pupil are
-symmetric under 90$^\circ$ rotations and mirrors), MSE loss, AdamW~\cite{loshchilov2019adamw} with a cosine
-schedule, batch 32 and 1{,}200 steps, sampling one random focus level per clip. The printed result at any
-dose follows analytically from (\ref{eq:resist}). Baselines are B1, a Gaussian optical kernel
-$I=a\,(G_{\sigma(z)}\ast m)+b$ with $\sigma(z)^2=\sigma_0^2+(cz)^2$ fitted by least squares, and B2, a
-four-layer $5\times5$ CNN with focus as an input channel. Controls remove FiLM (no or input-channel
-conditioning), remove $\Pi_B$, use a contour-weighted loss, or predict the printed pattern end to end from
-$(m,z,D)$ with a BCE + Dice loss at 16~nm resolution.
+where $R_l$ holds learned complex weights on the retained modes~\cite{li2021fno}. The final
+\emph{band-limit projection} $\Pi_B$ zeroes all output frequencies above $2\mathrm{NA}/\lambda$. Real aerial
+images have no content there, so any output at those frequencies is pure error. Because the source and
+pupil are symmetric under 90$^\circ$ rotations and mirrors, we use exact dihedral (D4) augmentation. We
+train with MSE loss and AdamW~\cite{loshchilov2019adamw} under a cosine schedule for 1{,}200 steps at batch
+size 32. Each clip is sampled at one random focus level. The printed pattern at any dose then follows
+analytically from (\ref{eq:resist}). Baseline B1 is a Gaussian optical kernel
+$I=a\,(G_{\sigma(z)}\ast m)+b$ with $\sigma(z)^2=\sigma_0^2+(cz)^2$ fitted by least squares. B2 is a
+four-layer $5\times5$ CNN that takes focus as an input channel. The controls remove FiLM (no or
+input-channel conditioning) or remove $\Pi_B$. Others use a contour-weighted loss or predict the printed
+pattern end to end from $(m,z,D)$ with a BCE + Dice loss at 16~nm resolution.
 
 \subsection{Hotspot detectors (Task B)}
-The DRC-style reference flags a clip when its minimum width, space or polygon area violates limits
-calibrated on the training split (grid search for maximum F1). The logistic model uses eight geometric
-features (minimum width, space and area, density, polygon, line-end and corner counts, perimeter). The CNN
-is a small residual network~\cite{he2016resnet} on the $64\times64$ area-averaged mask with global max+mean
-pooling, class-weighted BCE and D4 augmentation. The physics-structured detector runs the FNO surrogate at
-the process-window focus values, applies (\ref{eq:resist}) at each dose and evaluates the same topological
-rule as the labels; its score counts failing conditions on an extended dose--focus grid (weight 10 inside
-the window), so a score $\ge10$ reproduces the label definition. Operating points of the CNN and logistic
-models are set on the validation split at 95\% recall.
+The DRC-style reference flags a clip when its minimum width, space or polygon area breaks a limit. These
+limits are calibrated on the training split by a grid search for maximum F1. The logistic model uses eight
+geometric features: minimum width, space and area, density, polygon, line-end and corner counts, and
+perimeter. The CNN is a small residual network~\cite{he2016resnet} on the $64\times64$ area-averaged mask.
+It uses global max+mean pooling with class-weighted BCE and D4 augmentation. The physics-structured
+detector runs the FNO surrogate at the process-window focus values and applies (\ref{eq:resist}) at each
+dose. It then checks the same topological rule used to make the labels. Its score counts the failing
+conditions on an extended dose--focus grid, with weight 10 inside the window. A score of $\ge10$ therefore
+matches the label definition exactly. The operating points of the CNN and logistic models are set on the
+validation split at 95\% recall.
 
 \subsection{Mask optimization (Task C)}
-ILT optimizes mask pixels $m=\mathrm{sigmoid}(\theta)$ (initialized at the target) through the SOCS model,
-\begin{equation}
-\min_\theta \sum_{c}\omega_c\left\|\mathrm{sig}\!\left(\beta(D_cR(m;z_c)-t)\right)-T\right\|^2
-+\lambda_{\mathrm{TV}}\mathrm{TV}(m)+\lambda_b\!\sum 4m(1-m),
+ILT optimizes the mask pixels $m=\mathrm{sigmoid}(\theta)$ through the SOCS model, starting from the
+target. Following Poonawala and Milanfar~\cite{poonawala2007}, it solves
+\begin{IEEEeqnarray}{l}
+\min_\theta \sum_{c}\omega_c\left\|\mathrm{sig}\!\left(\beta(D_cR(m;z_c)-t)\right)-T\right\|^2 \nonumber\\
+\qquad+\>\lambda_{\mathrm{TV}}\mathrm{TV}(m)+\lambda_b\!\sum 4m(1-m),
 \label{eq:ilt}
-\end{equation}
-following Poonawala and Milanfar~\cite{poonawala2007}, where $R$ is the diffused latent image, $T$ the
-target and $\beta=50$. The process-window-aware version sums over $D\in\{0.95,1,1.05\}$ at
-$z\in\{0,60\}$~nm (nominal weight 2), the control uses nominal conditions only; the discreteness penalty
-keeps the optimized gray mask close to the binary mask that is finally written. Adam~\cite{kingma2015adam}
-runs for 150 iterations. The rule-based reference grows or shrinks side edges and extends line ends where
-space and width rules allow, with the table calibrated on training clips. The learned OPC network
-(OPCNet) is a U-Net that maps the target to a residual correction of the mask logits, trained with BCE to
-reproduce PW-aware ILT masks of \OPCTrainClips{} training clips (in the spirit of GAN-OPC and
-Neural-ILT~\cite{yang2018ganopc,jiang2020neuralilt}); ``learned + refine'' runs 20 ILT iterations from its
-output. All masks are signed off with the full \NSource-point Abbe model: nominal EPE, the process-variation
-(PV) band over dose $\{0.95,1.05\}\times$ focus $\{0,60\}$~nm~\cite{banerjee2013}, and topological defects.
+\end{IEEEeqnarray}
+where $R$ is the diffused latent image, $T$ is the target and $\beta=50$. The process-window-aware version
+sums over $D\in\{0.95,1,1.05\}$ at $z\in\{0,60\}$~nm with weight 2 on the nominal condition. The control
+uses nominal conditions only. The discreteness penalty keeps the optimized gray mask close to the binary
+mask that is finally written. Adam~\cite{kingma2015adam} runs for 150 iterations. The rule-based reference
+grows or shrinks side edges and extends line ends wherever the space and width rules allow. Its table is
+calibrated on training clips. The learned OPC network (OPCNet) is a U-Net that maps the target to a
+residual correction of the mask logits. It is trained with BCE to reproduce the PW-aware ILT masks of
+\OPCTrainClips{} training clips, in the spirit of GAN-OPC and Neural-ILT~\cite{yang2018ganopc,jiang2020neuralilt}.
+The ``learned + refine'' variant runs 20 ILT iterations from its output. All masks are signed off with the
+full \NSource-point Abbe model. We report nominal EPE, topological defects and the process-variation (PV)
+band over dose $\{0.95,1.05\}\times$ focus $\{0,60\}$~nm~\cite{banerjee2013}.
 
 % =====================================================================================================
 \section{Results}
@@ -407,27 +411,27 @@ a printed contour by the analytic resist model, and to engineering decisions.}
 
 \subsection{Accuracy and speed of the forward surrogates (RQ1)}
 Table~\ref{tab:taskA} compares the surrogates with the references on the 1{,}500 S1 test clips at all
-seven focus levels (the FNO and U-Net additionally at the three dose corners; the other models at nominal
-dose). The FNO with FiLM conditioning is the most accurate network: its printed contours lie
-\FNOMean~nm (mean) and \FNOPnf~nm (P95) from the simulated ones (\FNONomMean/\FNONomPnf~nm at nominal dose
-alone), \FNOWithinTwo\% of all edge sites agree within 2~nm, and the printed-area IoU is \FNOIoU. Across
-three training seeds the nominal-dose P95 is
-\FNOSeedMean~$\pm$~\FNOSeedStd~nm, and every FNO seed beats the next-best network, so the ranking is not a
-seed artifact. The 0.56-M-parameter U-Net reaches \UNetMean/\UNetPnf~nm and varies much more between seeds
-(P95 \UNetSeedMean~$\pm$~\UNetSeedStd~nm); even its best seed is worse than the 14-k-parameter CNN
-(\CNNMean/\CNNPnf~nm), whose
-$5\times5$ kernels on the 32~nm grid already span the optical interaction range; we hypothesize (without
-having tested it) that the U-Net's per-sample group normalization and pooling discard the absolute
-intensity level and exact sample positions on which an aerial image depends. The Gaussian kernel
-model fails (\GaussMean/\GaussPnf~nm): a single positive blur cannot represent the coherent ringing and
-proximity interactions that decide where a contour lands. Truncated SOCS, the engineering reference, is
-the most accurate fast model (\SOCStwfMean/\SOCStwfPnf~nm at $K=24$). Fig.~\ref{fig:accuracy}(b) shows
-that the networks' error is U-shaped in focus (FNO P95 \FNOPnfZero~nm at best focus, \FNOPnfSixty~nm at
-60~nm and \FNOPnfNinety~nm at 90~nm), whereas the SOCS error grows monotonically with defocus. At large
-defocus the image slope decreases, so the same intensity error moves the contour further
-($\mathrm{EPE}\approx\Delta I/|\nabla I|$). Best focus and 90~nm are also the two ends of the conditioning
-range: the S3 model, trained on $|z|\le45$~nm, likewise has its largest in-range errors at 0 and 45~nm,
-which suggests that the FiLM interpolation is least accurate at the edges of the trained range. Qualitative contours are shown in Fig.~\ref{fig:examples}.
+seven focus levels. The FNO and U-Net are also tested at the three dose corners, and the other models at
+nominal dose only. The FNO with FiLM conditioning is the most accurate network. Its printed contours lie
+\FNOMean~nm (mean) and \FNOPnf~nm (P95) from the simulated ones, or \FNONomMean/\FNONomPnf~nm at nominal
+dose alone. In total \FNOWithinTwo\% of all edge sites agree within 2~nm, and the printed-area IoU is
+\FNOIoU. Across three training seeds the nominal-dose P95 is \FNOSeedMean~$\pm$~\FNOSeedStd~nm. Every FNO
+seed beats the next-best network, so the ranking is not a seed artifact. The 0.56-M-parameter U-Net reaches
+\UNetMean/\UNetPnf~nm and varies much more between seeds (P95 \UNetSeedMean~$\pm$~\UNetSeedStd~nm). Even
+its best seed is worse than the 14-k-parameter CNN (\CNNMean/\CNNPnf~nm), whose $5\times5$ kernels on the
+32~nm grid already span the optical interaction range. We hypothesize, without having tested it, that the
+U-Net's per-sample group normalization and pooling discard the absolute intensity level and exact sample
+positions that an aerial image depends on. The Gaussian kernel model fails (\GaussMean/\GaussPnf~nm). A
+single positive blur cannot represent the coherent ringing and proximity interactions that decide where a
+contour lands. Truncated SOCS, the engineering reference, is the most accurate fast model
+(\SOCStwfMean/\SOCStwfPnf~nm at $K=24$). Fig.~\ref{fig:accuracy}(b) shows that the network error is
+U-shaped in focus. The FNO P95 is \FNOPnfZero~nm at best focus, \FNOPnfSixty~nm at 60~nm and
+\FNOPnfNinety~nm at 90~nm. The SOCS error instead grows steadily with defocus. At large defocus the image
+slope decreases, so the same intensity error moves the contour further ($\mathrm{EPE}\approx\Delta
+I/|\nabla I|$). Best focus and 90~nm are also the two ends of the conditioning range. The S3 model, trained
+on $|z|\le45$~nm, likewise has its largest in-range errors at 0 and 45~nm. This suggests that FiLM
+interpolation is least accurate at the edges of the trained range. Qualitative contours are shown in
+Fig.~\ref{fig:examples}.
 
 \begin{table}[t]
 \caption{Surrogate accuracy on S1 test clips ($|\Delta$EPE$|$ in nm, all focus levels; FNO and U-Net also over doses 0.95--1.05) and time per clip per focus condition}
@@ -452,16 +456,17 @@ simulator (solid), FNO-FiLM (dashed) and the Gaussian baseline B1 (dotted). Gray
 \label{fig:examples}
 \end{figure*}
 
-\emph{Speed.} The FNO needs \TFNO~ms per clip and focus condition: \SpeedFNOvsNumpy$\times$ less than a
-straightforward NumPy Abbe implementation with cached pupils (\TNumpy~ms) and \SpeedFNOvsNumpyUncached$\times$
-less than one that rebuilds the pupils for every clip (\TNumpyUncached~ms), so the 100$\times$ target of our
-proposal is reached only against an unoptimized, single-clip implementation.
-Against our own physics-optimized simulator---batched PyTorch Abbe imaging on the lossless $32\times32$
-grid, \TAbbe~ms per clip---the speed ratio is only \SpeedFNOvsAbbe, and SOCS with $K=24$ (\TSOCStwf~ms)
-is both faster and more accurate (Fig.~\ref{fig:speed}). For a scalar thin-mask model, classical
-physics acceleration therefore matches or beats a neural surrogate on CPU; a surrogate pays off when the
-reference model has no low-rank structure (rigorous 3D-mask or resist chemistry models, where DOINN reports
-85$\times$~\cite{yang2022doinn}) or when it replaces a whole decision pipeline, as in the next sections.
+\emph{Speed.} The FNO needs \TFNO~ms per clip and focus condition. This is \SpeedFNOvsNumpy$\times$ less
+than a straightforward NumPy Abbe implementation with cached pupils (\TNumpy~ms) and
+\SpeedFNOvsNumpyUncached$\times$ less than one that rebuilds the pupils for every clip
+(\TNumpyUncached~ms). The 100$\times$ target of our proposal is therefore reached only against an
+unoptimized, single-clip implementation. Our own physics-optimized simulator runs batched PyTorch Abbe
+imaging on the lossless $32\times32$ grid at \TAbbe~ms per clip. Against it the speed ratio is only
+\SpeedFNOvsAbbe. SOCS with $K=24$ (\TSOCStwf~ms) is both faster and more accurate
+(Fig.~\ref{fig:speed}). For a scalar thin-mask model, classical physics acceleration matches or beats a
+neural surrogate on CPU. A surrogate pays off when the reference model has no low-rank structure, as with
+rigorous 3D-mask or resist chemistry models where DOINN reports 85$\times$~\cite{yang2022doinn}. It also
+pays off when it replaces a whole decision pipeline, as in the next sections.
 
 \begin{figure}[t]
 \centering
@@ -472,15 +477,15 @@ plotted at a nominal 0.02~nm.}
 \end{figure}
 
 \subsection{Generalization to unseen layouts and conditions (RQ2)}
-Table~\ref{tab:ood} evaluates the F3 (contacts) and F5 (random) test clips. Trained only on gratings,
-line ends and bends (S2), the FNO's P95 error on these never-seen families rises from \FNOSOneFF~nm (S1)
-to \FNOSTwoFF~nm; the size-matched control S2c, trained on the same number of clips drawn from all
-families, reaches \FNOSTwocFF~nm. The gap between S2 and S2c is therefore caused by the unseen layout
-styles rather than by less data---the out-of-distribution penalty that random splits hide (U-Net:
-\UNetSOneFF{} / \UNetSTwocFF{} / \UNetSTwoFF~nm). For focus extrapolation (S3, trained with
-$|z|\le45$~nm), the FNO's P95 error at 90~nm is \FNOSThreePnfNinety~nm versus \FNOPnfNinety~nm when 90~nm
-was in the training range (U-Net: \UNetSThreePnfNinety{} vs. \UNetPnfNinety~nm), so the FiLM conditioning
-interpolates well but extrapolates poorly (Fig.~\ref{fig:accuracy}b).
+Table~\ref{tab:ood} evaluates the F3 (contacts) and F5 (random) test clips. The S2 model is trained only on
+gratings, line ends and bends. On these never-seen families its FNO P95 error rises from \FNOSOneFF~nm (S1)
+to \FNOSTwoFF~nm. The size-matched control S2c uses the same number of training clips drawn from all
+families and reaches \FNOSTwocFF~nm. The gap between S2 and S2c is therefore caused by the unseen layout
+styles and not by less data. This is the out-of-distribution penalty that random splits hide (U-Net:
+\UNetSOneFF{} / \UNetSTwocFF{} / \UNetSTwoFF~nm). For focus extrapolation, the S3 model is trained with
+$|z|\le45$~nm. Its FNO P95 error at 90~nm is \FNOSThreePnfNinety~nm, compared with \FNOPnfNinety~nm when
+90~nm was in the training range (U-Net: \UNetSThreePnfNinety{} vs. \UNetPnfNinety~nm). FiLM conditioning
+thus interpolates well but extrapolates poorly (Fig.~\ref{fig:accuracy}b).
 
 \begin{table}[t]
 \caption{Out-of-distribution test on families F3 + F5 ($|\Delta$EPE$|$, nm)}
